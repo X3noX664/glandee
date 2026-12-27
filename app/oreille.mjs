@@ -33,19 +33,24 @@ export function creerOreille({ modeles = path.join(ICI, '..', 'modeles') } = {})
       readline.createInterface({ input: p.stdout }).on('line', (l) => {
         let d; try { d = JSON.parse(l); } catch { return; }
         if (!pret) { pret = true; return d.pret ? ok({ p, attentes }) : mort(new Error(d.erreur)); }
-        const a = attentes.get(d.id); attentes.delete(d.id); if (a) d.erreur ? a.non(new Error(d.erreur)) : a.ok(d.texte);
+        const a = attentes.get(d.id); attentes.delete(d.id); if (a) d.erreur ? a.non(new Error(d.erreur)) : a.ok(d);
       });
     });
   }
   const reveiller = () => (ouvrier ??= demarrer().catch((e) => { ouvrier = null; throw e; }));
-  async function transcrire(fichier, vocabulaire) {
+  async function demander(d) {
     const { p, attentes } = await reveiller(), id = ++n;
     return new Promise((ok, non) => {
       const fin = setTimeout(() => { p.kill(); }, 120000); // bloquée : on la relance au prochain son
       attentes.set(id, { ok: (t) => { clearTimeout(fin); ok(t); }, non: (e) => { clearTimeout(fin); non(e); } });
-      p.stdin.write(JSON.stringify({ id, fichier, vocabulaire }) + '\n');
+      p.stdin.write(JSON.stringify({ id, ...d }) + '\n');
     });
   }
+  const transcrire = async (fichier, vocabulaire) => (await demander({ mode: 'phrase', fichier, vocabulaire })).texte;
+  const charger = (quoi) => demander({ mode: 'charger', quoi });
+  // Le son d'avant « Hermès » passe de mémoire à mémoire : il ne touche jamais le disque.
+  const cle = (pcm) => demander({ mode: 'cle', pcm: pcm.toString('base64') });
+  const alleger = async () => { if (ouvrier) await demander({ mode: 'alleger' }); };
   const dormir = async () => { const o = ouvrier; ouvrier = null; (await o?.catch(() => null))?.p.stdin.end(); };
-  return { reveiller, transcrire, dormir };
+  return { charger, transcrire, cle, alleger, dormir };
 }

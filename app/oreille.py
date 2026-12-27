@@ -1,13 +1,18 @@
-# L'oreille de Glandée : transcrit un fichier son en français, sur ce PC, avec le moteur de Hermes (faster-whisper).
+# L'oreille de Glandée : écoute sur ce PC, avec le moteur de Hermes (faster-whisper).
+# Deux modes. "cle" : le mot « Hermès » est-il au début ? (petit modèle, son jamais écrit sur le disque)
+#             "phrase" : transcrire une phrase de session (modèle plus précis).
 # Une ligne JSON reçue = une ligne JSON rendue. S'arrête quand Glandée s'arrête.
+import base64
 import ctypes
+import gc
 import json
 import re
 import sys
+import unicodedata
 
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
-try:  # priorité basse : ta machine TryHackMe passe avant
+try:  # priorité basse : ton jeu ou ta machine TryHackMe passe avant
     ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
 except Exception:
     pass
@@ -19,22 +24,67 @@ def dire(d):
 
 # Ce que Whisper invente quand il n'y a que du bruit.
 FANTOMES = re.compile(r"^\W*(sous-titr\w*.*|.*amara\.org.*|merci d.avoir regard\w*.*|abonne[zr]\W?.*|\W*)$", re.I)
+# « Hermès » en tête de phrase, avec les déformations vues en test (« Dermès », « L'hérémès »).
+CLE = re.compile(r"^(?:(?:he|hey|eh|et|ok|okay|dis|allo) )*(?:[dl] ?)?h?er+e?mes+e?s?\b ?(.*)$")
+
+
+def plat(s):
+    s = "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
 
 try:
+    import numpy as np
     from faster_whisper import WhisperModel
-    modele = WhisperModel("small", device="cpu", compute_type="int8", download_root=sys.argv[1], cpu_threads=4)
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
 except Exception as e:
     dire({"pret": False, "erreur": f"{type(e).__name__} : {e}"[:300]})
     sys.exit(1)
-dire({"pret": True})
 
+modeles = {}
+
+
+def modele(nom, coeurs):
+    if nom not in modeles:
+        modeles[nom] = WhisperModel(nom, device="cpu", compute_type="int8", download_root=sys.argv[1], cpu_threads=coeurs)
+    return modeles[nom]
+
+
+def cle(d):
+    son = np.frombuffer(base64.b64decode(d["pcm"]), np.int16).astype("float32") / 32768
+    voix = get_speech_timestamps(son, VadOptions(min_silence_duration_ms=300))
+    if not voix:  # clavier, souris, souffle : on ne réveille même pas le modèle
+        return {"reveil": False}
+    debut = max(0, voix[0]["start"] - 3200)
+    morceaux, _ = modele("base", 2).transcribe(
+        son[debut:debut + 48000], language="fr", beam_size=1, temperature=0, without_timestamps=True, max_new_tokens=24,
+        condition_on_previous_text=False, initial_prompt="Hermès, note ça.", chunk_length=4)
+    m = CLE.match(plat(" ".join(x.text for x in morceaux)))
+    # « Hermès » tout court dure moins de 1,6 s. Au-delà, il y a une phrase derrière.
+    return {"reveil": bool(m), "seul": bool(m) and (voix[-1]["end"] - voix[0]["start"]) < 25600}
+
+
+def phrase(d):
+    morceaux, _ = modele("small", 4).transcribe(
+        d["fichier"], language="fr", beam_size=5, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500},
+        condition_on_previous_text=False, initial_prompt=d.get("vocabulaire") or None)
+    texte = " ".join(m.text.strip() for m in morceaux if not (m.no_speech_prob > 0.6 and m.avg_logprob < -1.0))
+    return {"texte": "" if FANTOMES.match(texte) else texte.strip()}
+
+
+dire({"pret": True})
 for ligne in sys.stdin:
     d = json.loads(ligne)
     try:
-        morceaux, _ = modele.transcribe(
-            d["fichier"], language="fr", beam_size=5, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500},
-            condition_on_previous_text=False, initial_prompt=d.get("vocabulaire") or None)
-        texte = " ".join(m.text.strip() for m in morceaux if not (m.no_speech_prob > 0.6 and m.avg_logprob < -1.0))
-        dire({"id": d["id"], "texte": "" if FANTOMES.match(texte) else texte.strip()})
+        if d["mode"] == "charger":
+            modele(*{"cle": ("base", 2), "phrase": ("small", 4)}[d["quoi"]])
+            r = {}
+        elif d["mode"] == "alleger":  # fin de session : rend la mémoire du gros modèle
+            modeles.pop("small", None)
+            gc.collect()
+            r = {}
+        else:
+            r = cle(d) if d["mode"] == "cle" else phrase(d)
+        dire({"id": d["id"], **r})
     except Exception as e:
         dire({"id": d["id"], "erreur": f"{type(e).__name__} : {e}"[:300]})

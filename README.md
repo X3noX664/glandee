@@ -12,7 +12,7 @@ La *glandée* est la récolte des glands en forêt. Ici, ce sont mes notes de cy
 - **Une seule barre.** Un mot cherche, une phrase plante une note. La recherche tolère les accents oubliés et les fautes de frappe.
 - **Les liens sont des trajets.** Un clic, et la caméra file dans la galerie jusqu'à la note suivante.
 - **Rangement et liens automatiques.** Claude lit la phrase brute, la range, corrige une erreur de fond et la relie aux notes existantes. Le code vérifie chaque proposition : un lien doit avoir un type, une raison concrète et une force suffisante. Un lien coupé ne revient jamais.
-- **Session vocale.** Un clic, et Glandée écoute sans limite pendant que je travaille, même fenêtre cachée. La transcription se fait sur le PC (faster-whisper). Elle se tait, sauf pour corriger une erreur à voix haute, puis fait un bilan quand je dis « fin de session ».
+- **Session vocale.** Je dis « Hermès », et Glandée écoute pendant que je travaille, même fenêtre cachée. Elle confirme chaque note à voix haute, corrige mes erreurs, puis fait un bilan quand je dis « fin de session ». La transcription se fait sur le PC (faster-whisper). Avant le mot d'appel, le son reste en mémoire vive : rien n'est écrit ni envoyé.
 - **L'IA n'a aucun outil.** Une note ne peut pas lancer de commande. Si l'IA est indisponible, la phrase est déjà enregistrée et attend.
 - **Les fichiers restent en local.** Les notes sont en Markdown sur le PC. Pour ranger une note, sa phrase et la liste des notes sont envoyées à Claude. Seuls les sujets choisis sont publiés dans `notes/`.
 - **Les secrets sont masqués avant l'écriture.** Flags, clés, empreintes et mots de passe reconnus n'atteignent pas le disque.

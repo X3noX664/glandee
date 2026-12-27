@@ -6,16 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { ouvrirCoffre } from '../app/coffre.mjs';
 import { creerRangeur } from '../app/rangeur.mjs';
-import { creerSession, comprendre } from '../app/session.mjs';
+import { creerSession, comprendre, nettoyer, estEcho } from '../app/session.mjs';
 
 const neuf = () => mkdtemp(path.join(os.tmpdir(), 'glandee-s-'));
 const N = (titre, o = {}) => ({ titre, tronc: 'TryHackMe', domaine: 'Réseau', stade: 1, quoi: `Ce qu est ${titre}.`, tags: [], liens: [], ...o });
-async function monter(d, phrases, ia) {
+async function monter(d, phrases, ia, { cles = [], ...plus } = {}) {
   const coffre = await ouvrirCoffre(d), vus = [], questions = []; let session;
   const demander = async (q, consigne) => { if (consigne) return '{"retenir":["a"],"flou":[],"revoir":[],"questions":[{"q":"x","r":"y"}]}'; questions.push(q); return JSON.stringify(ia(q)); };
   const rangeur = creerRangeur({ coffre, demander, attentes: [1e9], contexte: (i) => session.contexte(i), surRangee: (r) => session.rangee(r), surEcartee: (n) => session.ecartee(n) });
-  const oreille = { reveiller: async () => {}, dormir: async () => {}, transcrire: async () => { const p = phrases.shift(); if (p instanceof Error) throw p; return p ?? ''; } };
-  session = creerSession({ coffre, rangeur, oreille, demander, diffuser: (t, x) => vus.push([t, x]), surNote: () => rangeur.reveiller(), attenteFin: 3000 });
+  const oreille = { charger: async () => {}, alleger: async () => {}, dormir: async () => {}, cle: async () => cles.shift() ?? { reveil: false }, transcrire: async () => { const p = phrases.shift(); if (p instanceof Error) throw p; return p ?? ''; } };
+  session = creerSession({ coffre, rangeur, oreille, demander, diffuser: (t, x) => vus.push([t, x]), surNote: () => rangeur.reveiller(), attenteFin: 3000, ...plus });
   return { coffre, session, vus, questions };
 }
 const son = Buffer.alloc(3200);
@@ -55,4 +55,29 @@ test('une phrase personnelle ne fusionne pas dans une note publiée', async () =
   const d = await neuf(); let k = 0; const { coffre, session } = await monter(d, [], () => ({ notes: [k++ ? N('Client', { fusion: 'nmap', ajout: 'chez Durand', personnel: true }) : N('Nmap')] }));
   await session.entendu('a'); await new Promise((r) => setTimeout(r, 100)); await session.entendu('b'); await new Promise((r) => setTimeout(r, 100));
   assert.equal(coffre.foret().notes.find((n) => n.id === 'client').tronc, 'perso'); assert.ok(!(await readFile(path.join(d, 'notes/tryhackme/nmap.md'), 'utf8')).includes('Durand'));
+});
+test('avant « Hermès » : rien sur le disque, rien à l IA, rien de noté', async () => {
+  const d = await neuf(), { coffre, session, questions } = await monter(d, ['secret'], () => ({ notes: [N('X')] }), { cles: [{ reveil: false }, { reveil: false }] });
+  for (let i = 0; i < 2; i++) assert.equal((await session.veille(son)).reveil, false); await new Promise((r) => setTimeout(r, 60));
+  assert.equal(coffre.foret().notes.length, 0); assert.equal(questions.length, 0); assert.equal(session.publique().active, false); await assert.rejects(readdir(path.join(d, 'prive/session-audio')));
+});
+test('« Hermès » seul ouvre ; « Hermès, ... » ouvre et note', async () => {
+  const a = await monter(await neuf(), [], () => ({ notes: [N('X')] }), { cles: [{ reveil: true, seul: true }] }); assert.deepEqual(await a.session.veille(son), { reveil: true, seul: true }); assert.equal(a.session.publique().active, true); assert.equal(a.coffre.foret().notes.length, 0);
+  const b = await monter(await neuf(), ['Hermès, nmap scanne'], () => ({ notes: [N('Nmap')] }), { cles: [{ reveil: true, seul: false }] }); await b.session.veille(son); await new Promise((r) => setTimeout(r, 120)); assert.equal(b.coffre.foret().notes[0].origine, 'nmap scanne');
+});
+test('après « fin de session », une phrase en file n est ni notée ni rouvrante', async () => {
+  const { coffre, session } = await monter(await neuf(), ['fin de session', 'chose privée'], () => ({ notes: [N('X')] })); await session.debut(); await session.audio(son); await session.audio(son);
+  await new Promise((r) => setTimeout(r, 120)); assert.equal(coffre.foret().notes.length, 0); assert.equal(session.publique().active, false); await assert.rejects(session.audio(son), { code: 409 });
+});
+test('session oubliée : elle se ferme seule', async () => {
+  const { session, vus } = await monter(await neuf(), [], () => ({}), { inactivite: 40 }); await session.debut(); await new Promise((r) => setTimeout(r, 200)); assert.equal(session.publique().active, false); assert.ok(vus.some(([t, x]) => t === 'fin-demandee' && x.seule));
+});
+test('le mot d appel et l écho de la confirmation sont retirés, pas le reste', () => {
+  for (const [a, x] of [['Hermès, SSH écoute', 'SSH écoute'], ['Ok Hermès. note ça', 'note ça'], ["OK, c'est noté. Nmap scanne", 'Nmap scanne'], ["OK, c'est noté.", ''], ['Hermès !', ''], ["L'hérémès, bonjour", 'bonjour'], ['Les termes du contrat', 'Les termes du contrat'], ['Ok donc SSH', 'Ok donc SSH'], ['Dermatologie', 'Dermatologie']]) assert.equal(nettoyer(a), x, a);
+});
+test('elle ne note jamais sa propre voix, et garde ta phrase dite en même temps', async () => {
+  assert.equal(estEcho('SSH écoute sur le port 22', "C'est noté, mais corrigé. SSH écoute sur le port 22. Le port 21 est celui du FTP."), true); assert.equal(estEcho('Hydra casse les mots de passe', "OK, c'est noté."), false);
+  const { coffre, session } = await monter(await neuf(), ["OK, c'est noté.", "Ok c'est noter. Hydra teste des mots de passe", "Je t'écoute", 'Le port 21 est celui du FTP'], () => ({ notes: [N('Hydra')] })); await session.debut();
+  for (const e of ["OK, c'est noté.", "OK, c'est noté.", "Je t'écoute.", 'SSH écoute sur le port 22. Le port 21 est celui du FTP.']) await session.audio(son, e); await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(coffre.foret().notes.map((n) => n.origine), ['Hydra teste des mots de passe']);
 });

@@ -28,7 +28,7 @@ const change = (d) => { sauvegarde.planifier(); diffuser('foret', d); };
 // En essai, l'IA est coupée sauf demande : les tests ne consomment pas ton abonnement.
 const rangeur = !ESSAI || process.env.GLANDEE_RANGEUR === 'oui'
   ? creerRangeur({ coffre, surEtat: (e) => diffuser('rangeur', e), contexte: (id) => session.contexte(id), surEcartee: (n) => { session.ecartee(n); change({}); },
-    surRangee: (r) => { session.rangee(r); change({ ajout: r.faits[0].note.id, rangee: { ancien: r.ancien, faits: r.faits.map((f) => ({ id: f.note.id, crees: f.crees, reliees: f.reliees, correction: f.correction, fusion: f.fusion })) } }); } })
+    surRangee: (r) => { const dictee = session.rangee(r); change({ ajout: r.faits[0].note.id, rangee: { ancien: r.ancien, dictee, faits: r.faits.map((f) => ({ id: f.note.id, crees: f.crees, reliees: f.reliees, correction: f.correction, fusion: f.fusion })) } }); } })
   : { etat: null, async reveiller() {}, separer() {} };
 const session = creerSession({ coffre, rangeur, oreille: creerOreille(), demander: demanderClaude, diffuser, surNote: (id) => { change({ ajout: id }); rangeur.reveiller(); } });
 
@@ -37,6 +37,7 @@ async function lire(req, max) {
   for await (const c of req) { n += c.length; if (n > max) throw Object.assign(new Error('Trop long.'), { code: 413 }); m.push(c); }
   return Buffer.concat(m);
 }
+const echoDe = (req) => { try { return decodeURIComponent(req.headers['x-echo'] ?? '').slice(0, 1500); } catch { return ''; } };
 async function corps(req) {
   if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw Object.assign(new Error('JSON attendu'), { code: 415 });
   const m = []; let n = 0;
@@ -51,7 +52,7 @@ async function api(req, chemin) {
   // Un site ouvert ailleurs ne peut ni poser cet en-tête, ni se faire passer pour l'app.
   const o = req.headers.origin;
   if (req.headers['x-glandee'] !== '1' || (o && !HOTES.has(o.replace(/^http:\/\//, '')))) throw Object.assign(new Error('Interdit'), { code: 403 });
-  if (chemin === '/api/session/son') { if (req.headers['content-type'] !== 'audio/pcm') throw Object.assign(new Error('Son attendu'), { code: 415 }); return session.audio(await lire(req, 1.5e6)); }
+  if (chemin === '/api/session/son' || chemin === '/api/veille/son') { if (req.headers['content-type'] !== 'audio/pcm') throw Object.assign(new Error('Son attendu'), { code: 415 }); return session[chemin === '/api/veille/son' ? 'veille' : 'audio'](await lire(req, 1.5e6), echoDe(req)); }
   const d = await corps(req);
   if (chemin === '/api/session/debut') return session.debut(d);
   if (chemin === '/api/session/fin') return session.fin();

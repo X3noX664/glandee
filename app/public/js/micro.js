@@ -3,8 +3,8 @@ const TRAME = 320, AVANT = 25, FIN = 70, MIN = 14, MAX = 1350; // trames de 20 m
 class Micro extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.trame = new Float32Array(TRAME); this.n = 0; this.avant = []; this.phrase = null; this.silence = 0; this.voix = 0; this.suite = 0; this.fond = -60; this.sourd = false; this.i = 0; this.haut = -100;
-    this.port.onmessage = (e) => { if ('sourd' in e.data) { this.sourd = e.data.sourd; if (this.sourd) this.finir(); } if (e.data.finir) { this.finir(); this.port.postMessage({ fini: true }); } };
+    this.trame = new Float32Array(TRAME); this.n = 0; this.avant = []; this.phrase = null; this.silence = 0; this.voix = 0; this.suite = 0; this.fond = -60; this.i = 0; this.haut = -100;
+    this.port.onmessage = (e) => { if (e.data.finir) { this.finir(); this.port.postMessage({ fini: true }); } };
   }
   finir() {
     const p = this.phrase; this.phrase = null; this.suite = 0; this.avant = [];
@@ -15,7 +15,6 @@ class Micro extends AudioWorkletProcessor {
   entendre(t) {
     let e = 0; for (const x of t) e += x * x; const db = 10 * Math.log10(e / TRAME + 1e-10);
     this.haut = Math.max(this.haut, db); if (++this.i % 5 === 0) { this.port.postMessage({ niveau: this.haut, parle: Boolean(this.phrase) }); this.haut = -100; }
-    if (this.sourd) return;
     const parle = db > Math.max(this.fond + 10, -55);
     if (!this.phrase) {
       this.fond += (db - this.fond) * (db < this.fond ? 0.2 : 0.01); // le bruit de la pièce, appris en continu

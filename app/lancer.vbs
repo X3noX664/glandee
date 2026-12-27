@@ -19,7 +19,7 @@ If Not Vivant() Then
   Next
 End If
 If Vivant() Then
-  sh.Run """C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"" --app=http://127.0.0.1:4310/ --user-data-dir=""" & CreateObject("Scripting.FileSystemObject").GetParentFolderName(dossier) & "\fenetre"" --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --start-maximized --no-first-run --no-default-browser-check", 1, False
+  sh.Run """C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"" --app=http://127.0.0.1:4310/ --user-data-dir=""" & CreateObject("Scripting.FileSystemObject").GetParentFolderName(dossier) & "\fenetre"" --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required --start-maximized --no-first-run --no-default-browser-check", 1, False
 Else
   MsgBox "Glandee n'a pas pu demarrer. Le port 4310 est peut-etre pris.", 48, "Glandee"
 End If

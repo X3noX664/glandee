@@ -1,78 +1,113 @@
-// Le bouton Session : écouter, montrer que ça écoute, dire les corrections, puis le bilan.
+// « Hermès » ouvre l'écoute, chaque note est confirmée à voix haute, « fin de session » affiche le bilan.
 const $ = (s) => document.querySelector(s);
 
-// ---------- La voix qui corrige ----------
 function voixFrancaise() {
   const v = speechSynthesis.getVoices().filter((x) => x.lang === 'fr-FR');
   return v.find((x) => /vivienne|denise/i.test(x.name)) ?? v[0] ?? speechSynthesis.getVoices().find((x) => x.lang.startsWith('fr')) ?? null;
 }
 speechSynthesis.getVoices(); // Edge les charge à la première demande
+const garder = { lire: () => { try { return localStorage.getItem('glandee.veille') !== 'non'; } catch { return true; } }, ecrire: (v) => { try { localStorage.setItem('glandee.veille', v ? 'oui' : 'non'); } catch { /* tant pis */ } } };
 
 export function creerSession({ appel, dire, elt, aller }) {
-  let micro = null, etat = { active: false }, minuteur = null, muet = 0;
+  let micro = null, etat = { active: false }, minuteur = null, muet = 0, tuParles = false, veille = garder.lire(), panneDite = null;
   const bouton = $('#session'), detail = $('#session-etat');
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-  function parler(texte) {
-    const v = voixFrancaise(); if (!v || !micro) return;
-    const p = new SpeechSynthesisUtterance(texte.slice(0, 260)); p.voice = v; p.lang = v.lang; p.rate = 1.1;
-    micro.noeud.port.postMessage({ sourd: true }); // elle ne s'écoute pas elle-même
-    let fini = false; const fin = () => { if (fini) return; fini = true; setTimeout(() => micro?.noeud.port.postMessage({ sourd: false }), 250); };
-    p.onend = fin; p.onerror = fin; setTimeout(fin, 25000);
-    window.glandeeVoix = [...(window.glandeeVoix ?? []), texte]; speechSynthesis.speak(p);
+  // ---------- Sa voix ----------
+  // Une phrase à la fois, jamais par-dessus toi. Plusieurs « c'est noté » en attente n'en font qu'un.
+  // Pendant qu'elle parle, le micro reste ouvert : si tu enchaînes, rien n'est perdu. Son écho est retiré du texte ensuite.
+  const aDire = [], dites = []; let parleur = null;
+  function parler(texte, { court = false } = {}) {
+    if (court && aDire.some((d) => d.court)) return;
+    aDire.push({ texte: texte.slice(0, 300), court }); parleur ??= direTout().finally(() => { parleur = null; });
+  }
+  async function direTout() {
+    while (aDire.length) {
+      for (let i = 0; i < 60 && tuParles; i++) await pause(150);
+      const d = aDire.shift(), v = voixFrancaise(); if (!v) continue;
+      const dite = { texte: d.texte, de: performance.now(), a: Infinity }; dites.push(dite); if (dites.length > 6) dites.shift();
+      await new Promise((ok) => {
+        const p = new SpeechSynthesisUtterance(d.texte); p.voice = v; p.lang = v.lang; p.rate = 1.15; p.onend = ok; p.onerror = (e) => { window.glandeeErreurVoix = e.error; ok(); }; setTimeout(ok, 25000);
+        window.glandeeVoix = [...(window.glandeeVoix ?? []), d.texte]; speechSynthesis.speak(p);
+      });
+      dite.a = performance.now() + 600; await pause(150);
+    }
   }
 
-  async function demarrer() {
-    bouton.disabled = true;
-    try {
-      const flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-      const ctx = new AudioContext({ sampleRate: 16000 }); await ctx.audioWorklet.addModule('/js/micro.js');
-      const noeud = new AudioWorkletNode(ctx, 'micro'), coupe = ctx.createGain(); coupe.gain.value = 0;
-      ctx.createMediaStreamSource(flux).connect(noeud).connect(coupe).connect(ctx.destination);
-      const piste = flux.getAudioTracks()[0]; micro = { flux, ctx, noeud, nom: piste.label }; muet = performance.now();
-      noeud.port.onmessage = ({ data: d }) => {
-        if (d.pcm) envoyer(d.pcm);
-        if ('niveau' in d) {
-          $('#niveau').style.scale = `${Math.max(0.04, Math.min(1, (d.niveau + 60) / 50)).toFixed(2)} 1`;
-          if (d.niveau > -70) muet = Infinity; else if (performance.now() - muet > 20000) { muet = Infinity; dire(`Je n'entends rien du tout. Micro utilisé : ${micro.nom}`, null, 20000); }
-        }
-        if (d.fini) micro?.surFini?.();
-      };
-      piste.onended = () => { dire('Le micro a été débranché. Tes phrases déjà dites sont enregistrées.', null, 20000); parler('Le micro est coupé.'); arreter(); };
-      montrer(await appel('/api/session/debut', {}));
-      dire(`Je t'écoute (${micro.nom}). Dis « fin de session » pour finir.`);
-    } catch (e) {
-      couper(); dire(e.name === 'NotAllowedError' ? "Edge n'a pas le droit d'utiliser le micro. Autorise-le dans la fenêtre, puis reclique." : e.name === 'NotFoundError' ? 'Aucun micro trouvé.' : e.message, null, 12000);
-    } finally { bouton.disabled = false; }
-  }
-
-  // Une phrase ne se perd pas si le serveur tousse : on réessaie, dans l'ordre.
-  let file = Promise.resolve();
-  function envoyer(pcm) {
-    file = file.then(async () => {
-      for (let i = 0; i < 40; i++) {
-        try { const r = await fetch('/api/session/son', { method: 'POST', headers: { 'Content-Type': 'audio/pcm', 'X-Glandee': '1' }, body: pcm }); if (r.ok) return; if (r.status === 409) { await appel('/api/session/debut', {}); continue; } if (r.status < 500) return; } catch { /* serveur injoignable */ }
-        if (i === 2) dire('Le serveur local ne répond pas. Je garde tes phrases et je réessaie.', null, 20000);
-        await new Promise((ok) => setTimeout(ok, 1500));
+  // ---------- Micro ----------
+  let ouverture = null;
+  const ouvrirMicro = () => (micro ? Promise.resolve(micro) : (ouverture ??= vraimentOuvrir().finally(() => { ouverture = null; })));
+  async function vraimentOuvrir() {
+    const flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const ctx = new AudioContext({ sampleRate: 16000 }); await ctx.audioWorklet.addModule('/js/micro.js');
+    const noeud = new AudioWorkletNode(ctx, 'micro'), coupe = ctx.createGain(); coupe.gain.value = 0;
+    ctx.createMediaStreamSource(flux).connect(noeud).connect(coupe).connect(ctx.destination);
+    const piste = flux.getAudioTracks()[0]; micro = { flux, ctx, noeud, nom: piste.label }; muet = performance.now();
+    noeud.port.onmessage = ({ data: d }) => {
+      if (d.pcm) { const fin = performance.now(), debut = fin - d.pcm.byteLength / 32; envoyer(d.pcm, dites.filter((x) => x.de < fin && x.a > debut).map((x) => x.texte).join(' ')); }
+      if ('niveau' in d) {
+        tuParles = d.parle; $('#niveau').style.scale = `${Math.max(0.04, Math.min(1, (d.niveau + 60) / 50)).toFixed(2)} 1`;
+        if (d.niveau > -70) muet = Infinity; else if (performance.now() - muet > 20000) { muet = Infinity; dire(`Je n'entends rien du tout. Micro utilisé : ${micro.nom}`, null, 20000); }
       }
+      if (d.fini) micro?.surFini?.();
+    };
+    piste.onended = () => { fermerMicro(); montrer(etat); dire('Le micro a été débranché. Tes phrases déjà dites sont enregistrées.', null, 20000); parler('Le micro est coupé.'); };
+    // Sans clic, le navigateur peut laisser le son en pause : le premier geste le débloque.
+    if (ctx.state === 'suspended') { const go = () => ctx.resume(); addEventListener('pointerdown', go, { once: true }); addEventListener('keydown', go, { once: true }); }
+    return micro;
+  }
+  function fermerMicro() { micro?.flux.getTracks().forEach((t) => { t.onended = null; t.stop(); }); micro?.ctx.close(); micro = null; tuParles = false; }
+  const raconter = (e) => dire(e.name === 'NotAllowedError' ? "Edge n'a pas le droit d'utiliser le micro. Autorise-le, puis clique sur « Hermès »." : e.name === 'NotFoundError' ? 'Aucun micro trouvé.' : e.message, null, 12000);
+
+  // Une phrase ne se perd pas si le serveur tousse : on réessaie, dans l'ordre. Hors session, elle ne sert qu'à chercher « Hermès ».
+  let file = Promise.resolve();
+  const poster = (ou, pcm, echo = '') => fetch(ou, { method: 'POST', headers: { 'Content-Type': 'audio/pcm', 'X-Glandee': '1', ...(echo ? { 'X-Echo': encodeURIComponent(echo) } : {}) }, body: pcm });
+  function envoyer(pcm, echo) {
+    file = file.then(async () => {
+      for (let i = 0; i < 40 && etat.active; i++) {
+        try { const r = await poster('/api/session/son', pcm, echo); if (r.ok || (r.status < 500 && r.status !== 409)) return; if (r.status === 409) { etat = { active: false }; break; } } catch { /* serveur injoignable */ }
+        if (i === 2) dire('Le serveur local ne répond pas. Je garde tes phrases et je réessaie.', null, 20000);
+        await pause(1500);
+      }
+      if (etat.active || !veille) return;
+      try {
+        const r = await (await poster('/api/veille/son', pcm, echo)).json(); if (!r.reveil) return;
+        etat = { ...etat, active: true }; if (r.seul) parler("Je t'écoute.");
+      } catch { /* en veille, une phrase perdue n'a pas d'importance */ }
     });
   }
-  function couper() { micro?.flux.getTracks().forEach((t) => { t.onended = null; t.stop(); }); micro?.ctx.close(); micro = null; }
+
+  // ---------- Veille et session ----------
+  async function veiller(oui, { discret = false } = {}) {
+    veille = oui; garder.ecrire(oui);
+    if (!oui) { if (!etat.active) fermerMicro(); return montrer(etat); }
+    try { await ouvrirMicro(); montrer(etat); const r = await poster('/api/veille/son', new ArrayBuffer(0)); if (!r.ok) throw new Error((await r.json()).erreur); if (!discret) dire('Dis « Hermès » pour commencer. Avant ça, rien n\'est enregistré.'); } catch (e) { fermerMicro(); montrer(etat); raconter(e); }
+  }
+  async function demarrer() {
+    bouton.disabled = true;
+    try { await ouvrirMicro(); montrer(await appel('/api/session/debut', {})); dire(`Je t'écoute (${micro.nom}). Dis « fin de session » pour finir.`); } catch (e) { raconter(e); } finally { bouton.disabled = false; }
+  }
   async function arreter() {
-    if (micro) { await new Promise((ok) => { micro.surFini = ok; micro.noeud.port.postMessage({ finir: true }); setTimeout(ok, 500); }); couper(); }
+    if (micro) await new Promise((ok) => { micro.surFini = ok; micro.noeud.port.postMessage({ finir: true }); setTimeout(ok, 500); });
     await file; try { montrer(await appel('/api/session/fin', {})); } catch (e) { dire(e.message); }
+    if (!veille) fermerMicro();
   }
 
   function montrer(e) {
     etat = e; clearInterval(minuteur);
-    document.body.classList.toggle('en-session', Boolean(e.active));
+    document.body.classList.toggle('en-session', Boolean(e.active)); document.body.classList.toggle('en-veille', !e.active && veille && Boolean(micro));
     bouton.textContent = e.active ? 'Fin de session' : 'Session'; bouton.setAttribute('aria-pressed', String(Boolean(e.active)));
-    detail.hidden = !e.active; if (!e.active) return;
-    const ecrire = () => { const m = Math.floor((Date.now() - Date.parse(e.debut)) / 60000); $('#session-texte').textContent = !micro ? 'Micro coupé, clique pour reprendre' : `${m} min · ${e.notes} note${e.notes > 1 ? 's' : ''}${e.attente ? ` · ${e.attente} à écouter` : ''}`; };
-    ecrire(); minuteur = setInterval(ecrire, 15000);
-    detail.classList.toggle('souci', Boolean(e.erreur) || !micro); detail.title = e.erreur || (micro ? `Micro : ${micro.nom}${e.entendu ? `\nDernière phrase : ${e.entendu}` : ''}` : '');
+    detail.setAttribute('aria-pressed', String(!e.active && veille && Boolean(micro)));
+    const ecrire = () => {
+      const m = Math.floor((Date.now() - Date.parse(e.debut)) / 60000);
+      $('#session-texte').textContent = e.active ? (!micro ? 'Micro coupé, clique pour reprendre' : `${m || 0} min · ${e.notes ?? 0} note${e.notes > 1 ? 's' : ''}${e.attente ? ` · ${e.attente} à écouter` : ''}`) : veille && micro ? 'Dis « Hermès »' : '« Hermès » coupé';
+    };
+    ecrire(); if (e.active) minuteur = setInterval(ecrire, 15000);
+    detail.classList.toggle('souci', Boolean(e.active && (e.erreur || !micro)));
+    detail.title = e.active ? e.erreur || (micro ? `Micro : ${micro.nom}${e.entendu ? `\nDernière phrase : ${e.entendu}` : ''}` : '') : veille && micro ? `Micro : ${micro.nom}\nJe cherche seulement le mot « Hermès ». Rien n'est enregistré ni envoyé avant.\nClique pour couper le micro.` : 'Clique pour que je réagisse au mot « Hermès ».';
   }
-  bouton.onclick = () => (etat.active && micro ? arreter() : demarrer());
-  detail.onclick = () => { if (!micro) demarrer(); };
+  bouton.onclick = () => (etat.active ? arreter() : demarrer());
+  detail.onclick = () => { if (etat.active) { if (!micro) demarrer(); } else veiller(!(veille && micro)); };
 
   // ---------- Bilan ----------
   function bilan(b) {
@@ -102,10 +137,20 @@ export function creerSession({ appel, dire, elt, aller }) {
   }
   $('#bilan-fermer').onclick = () => $('#bilan').close();
 
-  // En session, silence : seules une correction ou une question se disent à voix haute.
-  function surRangee(faits) { if (!etat.active) return; for (const f of faits) { const t = f.correction?.juste || f.correction?.doute; if (t) parler(t); } }
+  // Confirmer, corriger, ou annoncer un nouveau domaine : une seule phrase courte par note dictée.
+  function surRangee({ faits, dictee }) {
+    if (!dictee) return; panneDite = null;
+    const c = faits.map((f) => f.correction).find(Boolean), neuf = [...new Set(faits.flatMap((f) => f.crees))];
+    if (c?.juste) parler(`C'est noté, mais corrigé. ${c.juste}`);
+    else if (c?.doute) parler(`C'est noté, mais j'ai un doute. ${c.doute}`);
+    else if (neuf.length) parler(`OK, c'est noté. Nouveau ${neuf.join(' et ').replace(/[«»]/g, '')}.`);
+    else parler("OK, c'est noté.", { court: true });
+  }
+  // L'IA ne répond pas : ta phrase est sauvée, et tu dois le savoir. Une seule fois.
+  function panne(e) { if (!etat.active || !e?.erreur || !e.prochain || panneDite) return; panneDite = e.erreur; parler('Ta phrase est enregistrée. Je la rangerai plus tard, l\'IA ne répond pas.'); }
   return {
-    montrer, surRangee, bilan, get active() { return Boolean(etat.active); }, get micro() { return micro; },
-    finDemandee() { if (micro) { couper(); } dire('Fin de session. Je prépare ton bilan.', null, 15000); },
+    montrer, surRangee, panne, bilan, get active() { return Boolean(etat.active); }, get micro() { return micro; },
+    lancer() { if (veille) veiller(true, { discret: true }); else montrer(etat); },
+    finDemandee({ seule } = {}) { etat = { ...etat, active: false }; const t = seule ? '30 minutes sans rien entendre : je ferme la session.' : 'Fin de session. Je prépare ton bilan.'; dire(t, null, 15000); parler(t); if (!veille) fermerMicro(); },
   };
 }

@@ -196,8 +196,8 @@ $('#vers-liste').onclick = () => basculerListe(!liste);
 // ---------- Rangement automatique ----------
 const enListe = (t) => (t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} et ${t.at(-1)}`);
 // Une note vient d'être rangée : où, reliée à quoi, et ce qui était faux.
-function annoncer({ faits }) {
-  session.surRangee(faits);
+function annoncer({ faits, dictee }) {
+  session.surRangee({ faits, dictee });
   const r = faits.find((f) => f.correction) ?? faits[0], n = note(r.id); if (!n) return;
   const crees = faits.flatMap((f) => f.crees), voir = ['Voir', () => aller(r.id)], neuf = crees.length ? ` Nouveau ${enListe(crees)}.` : '';
   if (r.correction?.juste) return dire(`Correction : ${r.correction.juste}${neuf}`, voir, 20000);
@@ -209,6 +209,7 @@ function annoncer({ faits }) {
   dire(`« ${n.titre} » rangée dans ${domaineDe(n)?.nom ?? lieu(n)}${amis.length ? `, reliée à ${enListe(amis)}` : ''}.${neuf}`, voir);
 }
 function afficherRangeur(e) {
+  session.panne(e);
   const z = $('#rangeur'); z.textContent = !e?.reste ? '' : e.encours ? `Rangement en cours (${e.reste})` : `${e.reste} à ranger`;
   z.classList.toggle('souci', Boolean(e?.reste && e.erreur && !e.encours));
   z.title = e?.erreur ? `${e.erreur}\nTa note est enregistrée.${e.prochain ? ` Nouvel essai à ${new Date(e.prochain).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : ''}` : '';
@@ -231,7 +232,7 @@ function afficherSauvegarde(s) {
 
 // ---------- Démarrage ----------
 export async function demarrer() {
-  $('#session').hidden = demo;
+  $('#session').hidden = $('#session-etat').hidden = demo;
   if (demo) { document.title = 'Glandée, exemple'; $('#sauvegarde').textContent = "Arbre d'exemple"; }
   await rafraichir();
   try {
@@ -250,12 +251,13 @@ export async function demarrer() {
       try { await rafraichir(d.ajout ?? null); if (d.rangee) { if (suivie && !liste) { scene?.poser(); fermerFiche(); } annoncer(d.rangee); } } catch (x) { dire(x.message); }
     });
     flux.addEventListener('session', (e) => session.montrer(JSON.parse(e.data)));
-    flux.addEventListener('fin-demandee', () => session.finDemandee());
+    flux.addEventListener('fin-demandee', (e) => session.finDemandee(JSON.parse(e.data)));
     flux.addEventListener('bilan', (e) => { $('#message').hidden = true; session.bilan(JSON.parse(e.data)); });
     flux.addEventListener('aller', (e) => { const q = JSON.parse(e.data).q, r = chercher(index, q)[0]; if (r) aller(r.n.id); else dire(`Aucune note trouvée pour « ${q} ».`); });
     flux.addEventListener('rangeur', (e) => afficherRangeur(JSON.parse(e.data)));
     flux.addEventListener('sauvegarde', (e) => afficherSauvegarde(JSON.parse(e.data)));
     flux.onerror = () => { coupe = true; }; flux.onopen = () => { if (coupe) { coupe = false; rafraichir().catch(() => {}); } };
   }
+  if (!demo) session.lancer();
   window.cerveau = { get etat() { return scene?.etat; }, get orbite() { return scene.orbite; }, get rendu() { return scene.rendu; }, get camera() { return scene.camera; }, get ratio() { return scene.ratio; }, get scene() { return scene; }, get foret() { return foret; }, qualite: { choix: qualite, eco, pourquoi }, voyager: (id) => scene.voyager(id), sortir: () => scene.sortir(), set gel(v) { scene.gel = v; } };
 }
