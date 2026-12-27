@@ -1,6 +1,7 @@
 // L'app : la barre unique (chercher ou planter), la fiche, la liste. Marche même sans 3D.
 import { EXEMPLES, STADES, TYPES_LIENS } from './exemples.js';
 import { chercher, preparer } from './recherche.js';
+import { creerSession } from './session.js';
 import { choix as qualite, eco, libelle, pourquoi, suivant } from './qualite.js';
 
 const $ = (s) => document.querySelector(s);
@@ -23,7 +24,7 @@ async function rafraichir(ajout = null) {
   foret = demo ? EXEMPLES : await appel('/api/foret');
   index = preparer(foret.notes, (n) => lieu(n));
   if (foret.sauvegarde) afficherSauvegarde(foret.sauvegarde);
-  afficherRangeur(foret.rangeur);
+  afficherRangeur(foret.rangeur); if (foret.session) session.montrer(foret.session);
   if (foret.illisibles?.length) dire(`${foret.illisibles.length} note(s) illisible(s) : ${foret.illisibles[0]}`);
   neuve = ajout;
   if (ouverte && !note(ouverte)) fermerFiche(); else if (ouverte) { const h = $('#fiche').scrollTop, brut = $('#f-brut').open, actif = document.activeElement; ouvrirFiche(ouverte); $('#fiche').scrollTop = h; $('#f-brut').open = brut; if (actif === champ) champ.focus(); }
@@ -159,6 +160,7 @@ champ.addEventListener('keydown', (e) => {
 function majBarre() { const vide = !foret.notes.length; $('#vide').hidden = !vide || liste || demo; champ.placeholder = vide ? "Écris ce que tu viens d'apprendre" : "Cherche une note, ou écris ce que tu viens d'apprendre"; }
 
 addEventListener('keydown', (e) => {
+  if ($('#bilan').open) return;
   if (e.key === 'Escape') { e.preventDefault(); return reculer(); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); champ.focus(); champ.select(); return; }
   if (e.target === champ || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -166,6 +168,8 @@ addEventListener('keydown', (e) => {
   if (f && scene && !liste && !ouverte) { scene.tourner(...f); e.preventDefault(); return; }
   if (e.key.length === 1 && e.key !== ' ') champ.focus(); // tape n'importe où : la lettre arrive dans la barre
 });
+
+const session = creerSession({ appel, dire, elt, aller });
 
 // ---------- Liste ----------
 function dessinerListe() {
@@ -192,11 +196,15 @@ $('#vers-liste').onclick = () => basculerListe(!liste);
 // ---------- Rangement automatique ----------
 const enListe = (t) => (t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} et ${t.at(-1)}`);
 // Une note vient d'être rangée : où, reliée à quoi, et ce qui était faux.
-function annoncer(r) {
-  const n = note(r.id); if (!n) return;
-  const voir = ['Voir', () => aller(r.id)], neuf = r.crees.length ? ` Nouveau ${enListe(r.crees)}.` : '';
+function annoncer({ faits }) {
+  session.surRangee(faits);
+  const r = faits.find((f) => f.correction) ?? faits[0], n = note(r.id); if (!n) return;
+  const crees = faits.flatMap((f) => f.crees), voir = ['Voir', () => aller(r.id)], neuf = crees.length ? ` Nouveau ${enListe(crees)}.` : '';
   if (r.correction?.juste) return dire(`Correction : ${r.correction.juste}${neuf}`, voir, 20000);
   if (r.correction?.doute) return dire(`Pas sûr : ${r.correction.doute}`, voir, 20000);
+  if (session.active && !crees.length) return; // en session, on se tait
+  if (faits.length > 1) return dire(`${faits.length} notes rangées : ${enListe(faits.map((f) => note(f.id)?.titre).filter(Boolean))}.${neuf}`, voir, 15000);
+  if (r.fusion) return dire(`Même idée que « ${n.titre} » : je l'ai complétée.`, ['Séparer', () => appel(`/api/notes/${r.id}/defusionner`, {})]);
   const amis = r.reliees.map((id) => note(id)?.titre).filter(Boolean);
   dire(`« ${n.titre} » rangée dans ${domaineDe(n)?.nom ?? lieu(n)}${amis.length ? `, reliée à ${enListe(amis)}` : ''}.${neuf}`, voir);
 }
@@ -223,6 +231,7 @@ function afficherSauvegarde(s) {
 
 // ---------- Démarrage ----------
 export async function demarrer() {
+  $('#session').hidden = demo;
   if (demo) { document.title = 'Glandée, exemple'; $('#sauvegarde').textContent = "Arbre d'exemple"; }
   await rafraichir();
   try {
@@ -237,9 +246,13 @@ export async function demarrer() {
     const flux = new EventSource('/api/flux'); let coupe = false;
     flux.addEventListener('foret', async (e) => {
       const d = JSON.parse(e.data), suivie = d.rangee && ouverte === d.rangee.ancien;
-      if (suivie) ouverte = d.rangee.id; // la fiche ouverte suit la note qui change de place
+      if (suivie) ouverte = d.rangee.faits[0].id; // la fiche ouverte suit la note qui change de place
       try { await rafraichir(d.ajout ?? null); if (d.rangee) { if (suivie && !liste) { scene?.poser(); fermerFiche(); } annoncer(d.rangee); } } catch (x) { dire(x.message); }
     });
+    flux.addEventListener('session', (e) => session.montrer(JSON.parse(e.data)));
+    flux.addEventListener('fin-demandee', () => session.finDemandee());
+    flux.addEventListener('bilan', (e) => { $('#message').hidden = true; session.bilan(JSON.parse(e.data)); });
+    flux.addEventListener('aller', (e) => { const q = JSON.parse(e.data).q, r = chercher(index, q)[0]; if (r) aller(r.n.id); else dire(`Aucune note trouvée pour « ${q} ».`); });
     flux.addEventListener('rangeur', (e) => afficherRangeur(JSON.parse(e.data)));
     flux.addEventListener('sauvegarde', (e) => afficherSauvegarde(JSON.parse(e.data)));
     flux.onerror = () => { coupe = true; }; flux.onopen = () => { if (coupe) { coupe = false; rafraichir().catch(() => {}); } };

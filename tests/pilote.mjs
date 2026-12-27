@@ -23,6 +23,7 @@ await mkdir(`${ICI}/captures`, { recursive: true });
 const profil = `${ICI}/profil-edge`;
 const args = [`--remote-debugging-port=${PORT}`, `--user-data-dir=${profil}`, '--no-first-run', '--no-default-browser-check',
   '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
+  ...(arg('micro') ? ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${arg('micro')}%noloop`] : []),
   ...(visible ? ['--start-maximized', `--app=${ADRESSE}`] : ['--headless=new', ...(logiciel ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-gl=angle'] : ['--use-angle=d3d11', '--enable-gpu']), `--window-size=${taille}`, ADRESSE])];
 const edge = spawn(EDGE, args, { stdio: 'ignore' });
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));

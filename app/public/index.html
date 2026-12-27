@@ -13,6 +13,8 @@
   <nav id="noms" aria-label="Notes de l'arbre" hidden></nav>
   <main id="liste" hidden><h1>Toutes tes notes</h1><div id="liste-notes"></div></main>
   <header id="haut">
+    <button id="session" type="button" aria-pressed="false" title="Tu parles, je note en silence">Session</button>
+    <button id="session-etat" type="button" hidden><i aria-hidden="true"><b id="niveau"></b></i><span id="session-texte"></span></button>
     <button id="vers-liste" type="button" aria-pressed="false">Liste</button>
     <div id="troncs" role="group" aria-label="Sujets" hidden></div>
     <button id="qualite" type="button">Qualité</button>
@@ -35,6 +37,7 @@
     <details id="f-brut"><summary>Ce que tu avais dit</summary><p id="f-origine"></p></details>
     <button id="f-jeter" type="button">Mettre à la corbeille</button>
   </aside>
+  <dialog id="bilan" aria-labelledby="bilan-titre"><h1 id="bilan-titre"></h1><div id="bilan-corps"></div><button id="bilan-fermer" type="button">Fermer</button></dialog>
   <div id="message" role="status" hidden></div>
   <div id="barre">
     <ul id="propositions" role="listbox" aria-label="Résultats" hidden></ul>

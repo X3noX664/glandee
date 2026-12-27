@@ -121,7 +121,7 @@ export async function ouvrirCoffre(racine) {
       const a = trouverDomaine(tronc, net(e.domaine, ligne, 40)); domaine = a.d.id; if (a.cree) crees.push(`domaine « ${a.d.nom} »`);
       if (e.domaine2) { const b = trouverDomaine(tronc, net(e.domaine2, ligne, 40)); domaine2 = b.d.id === domaine ? null : b.d.id; if (b.cree) crees.push(`domaine « ${b.d.nom} »`); }
     }
-    const base = slug(titre); let id = base, i = 2;
+    const base = range ? slug(titre) : `brute-${slug(titre)}`; let id = base, i = 2; // une brute ne prend jamais le nom d'une note rangée
     while (notes.has(id) || renommees.has(id) || await readFile(P('prive', 'corbeille', `${id}.json`)).then(() => true, () => false)) id = `${base}-${i++}`;
     const maintenant = new Date().toISOString();
     const n = {
@@ -144,26 +144,57 @@ export async function ouvrirCoffre(racine) {
     return { note: n, masques: trouves, crees };
   });
 
-  // Une note brute devient une note rangée et reliée. L'originale ne disparaît qu'une fois la nouvelle écrite.
+  const ecrireCorrections = () => ecrire(P('prive', 'corrections.json'), JSON.stringify(corrections, null, 2) + '\n');
+  function noterCorrection(id, e) {
+    const net = (v) => masquer(ligne(v, 400)).texte; if (!e.correction && !e.doute) return false;
+    corrections[id] = { ...(e.correction ? { faux: net(e.correction.faux), juste: net(e.correction.juste) } : {}), ...(e.doute ? { doute: net(e.doute) } : {}) }; return true;
+  }
+  // Même idée : la note existante s'enrichit, rien n'est effacé, et l'ancienne version est gardée pour annuler.
+  async function fusionner(e, a) {
+    const n = notes.get(e.fusion), id = n.id, f = P('prive', 'versions', `${id}.json`), net = (v, g, max) => masquer(g(v, max)).texte;
+    await ecrire(f, JSON.stringify([...await lireJson(f, []), { note: n, correction: corrections[id] ?? null, liens: liens.filter((l) => l.de === id || l.vers === id) }], null, 2));
+    const m = { ...n, modifie: new Date().toISOString(), stade: Math.max(n.stade, Math.min(5, Math.round(Number(e.stade)) || 1)), origine: [n.origine, a.origine].filter(Boolean).join('\n').slice(0, 8000), tags: [...new Set([...n.tags, ...e.tags.map((t) => net(t, ligne, 30))])].filter(Boolean).slice(0, 6) };
+    const cmd = net(e.commande, bloc, 2000), ajout = net(e.ajout, bloc, 2000);
+    if (e.reponse) { Object.assign(m, { quoi: net(e.quoi, ligne, 300) || n.quoi, description: net(e.description, bloc, 6000), commande: cmd || n.commande }); delete corrections[id]; await ecrireCorrections(); } else {
+      if (ajout && !m.description.includes(ajout)) m.description = [m.description, ajout].filter(Boolean).join('\n');
+      if (cmd && !m.commande.split('\n').includes(cmd)) m.commande = [m.commande, cmd].filter(Boolean).join('\n');
+    }
+    await poser(m, false); return m;
+  }
+
+  // Une phrase brute devient une ou plusieurs notes rangées et reliées. L'originale ne disparaît qu'une fois tout écrit.
   const ranger = (id, e) => enFile(async () => {
     const a = notes.get(id); if (!a || a.tronc !== A_RANGER) return null; // jetée entre-temps
-    const { n, crees } = await fabriquer(e, { origine: a.origine, cree: a.cree });
-    await poser(n, true);
-    notes.delete(id); renommees.set(id, n.id);
+    const liste = [e].flat(), faits = [];
+    for (const i of [...liste.keys()].reverse()) { // la première en dernier : si elle existe, tout existe
+      const x = liste[i];
+      if (x.fusion && notes.has(x.fusion)) { faits[i] = { note: await fusionner(x, a), crees: [], reliees: [], fusion: true }; continue; }
+      const { n, crees } = await fabriquer(x, { origine: a.origine, cree: new Date(Date.parse(a.cree) + i).toISOString() });
+      await poser(n, true); faits[i] = { note: n, crees, reliees: [], fusion: false };
+    }
+    notes.delete(id); const neuve = faits.find((f) => !f.fusion); if (neuve) renommees.set(id, neuve.note.id);
     await rm(P('prive', A_RANGER, `${id}.md`), { force: true }); await rm(P('prive', 'brut', `${id}.txt`), { force: true });
-    if (e.correction || e.doute) {
-      const net = (v) => masquer(ligne(v, 400)).texte;
-      corrections[n.id] = { ...(e.correction ? { faux: net(e.correction.faux), juste: net(e.correction.juste) } : {}), ...(e.doute ? { doute: net(e.doute) } : {}) };
-      await ecrire(P('prive', 'corrections.json'), JSON.stringify(corrections, null, 2) + '\n');
-    }
-    const reliees = [];
-    for (const l of e.liens ?? []) {
-      if (!notes.has(l.id) || l.id === n.id || !LIENS.has(l.type) || refus.some(paire(n.id, l.id))) continue;
-      const [de, vers] = l.avant ? [l.id, n.id] : [n.id, l.id];
-      liens.push({ de, vers, type: l.type, raison: masquer(ligne(l.raison, 240)).texte }); reliees.push(l.id);
-    }
-    if (reliees.length) await ecrireLiens();
-    return { ancien: id, note: n, crees, reliees, correction: corrections[n.id] ?? null };
+    let relie = false, corrige = false;
+    liste.forEach((x, i) => {
+      const moi = faits[i].note.id; if (noterCorrection(moi, x)) { corrige = true; faits[i].correction = corrections[moi]; } else faits[i].correction = null;
+      for (const l of x.liens ?? []) {
+        const k = /^#(\d+)$/.exec(l.id), autre = k ? faits[k[1] - 1]?.note.id : l.id;
+        if (!notes.has(autre) || autre === moi || !LIENS.has(l.type) || refus.some(paire(moi, autre)) || liens.some(paire(moi, autre))) continue;
+        const [de, vers] = l.avant ? [autre, moi] : [moi, autre];
+        liens.push({ de, vers, type: l.type, raison: masquer(ligne(l.raison, 240)).texte }); faits[i].reliees.push(autre); relie = true;
+      }
+    });
+    if (corrige) await ecrireCorrections(); if (relie) await ecrireLiens();
+    return { ancien: id, faits };
+  });
+  // Annuler une fusion : la note reprend sa version d'avant, la phrase ajoutée redevient une note à part.
+  const defusionner = (id) => enFile(async () => {
+    const f = P('prive', 'versions', `${slug(id)}.json`), v = await lireJson(f, []), d = v.pop(), n = notes.get(id);
+    if (!d || !n) throw Object.assign(new Error('Rien à annuler.'), { code: 404 });
+    const phrase = n.origine.slice(d.note.origine.length).trim();
+    await poser(d.note, false); if (d.correction) corrections[id] = d.correction; else delete corrections[id]; await ecrireCorrections();
+    liens = liens.filter((l) => (l.de !== id && l.vers !== id) || d.liens.some(paire(l.de, l.vers))); await ecrireLiens();
+    await ecrire(f, JSON.stringify(v, null, 2)); return { note: d.note, phrase };
   });
 
   const jeter = (ancien) => enFile(async () => {
@@ -209,5 +240,5 @@ export async function ouvrirCoffre(racine) {
     troncs: [...troncs].map(([id, t]) => ({ id, nom: t.nom, domaines: t.domaines, publie: estPublic(id) })),
     notes: [...notes.values()].map((n) => (corrections[n.id] ? { ...n, correction: corrections[n.id] } : n)).sort((a, b) => (a.cree < b.cree ? -1 : a.cree > b.cree ? 1 : 0)), liens, illisibles,
   });
-  return { ajouter, ranger, jeter, restaurer, lier, delier, relier, foret, racine, estPublic, attendre: () => file };
+  return { ajouter, ranger, defusionner, jeter, restaurer, lier, delier, relier, foret, racine, estPublic, attendre: () => file };
 }

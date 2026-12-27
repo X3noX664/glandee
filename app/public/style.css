@@ -69,6 +69,16 @@ kbd { font: 600 12px "Segoe UI", sans-serif; opacity: .75; }
 #sauvegarde:empty, #rangeur:empty { display: none; }
 #sauvegarde.souci, #rangeur.souci { background: #c9421f; color: #fff; }
 
+#session { background: #ffd95e !important; } #session[aria-pressed=true] { background: #c9421f !important; color: #fff; }
+#session-etat { display: flex; gap: 9px; align-items: center; } #session-etat.souci { background: #c9421f; color: #fff; }
+#session-etat i { width: 46px; height: 10px; overflow: hidden; background: #fff; border: 2px solid var(--encre); border-radius: 6px; }
+#niveau { display: block; height: 100%; background: #5fae3f; transform-origin: left; scale: .04 1; transition: scale .1s linear; }
+#bilan { width: min(680px, calc(100vw - 40px)); max-height: calc(100vh - 60px); padding: 22px 28px 24px; color: var(--encre); background: var(--papier); border: 3px solid var(--encre); border-radius: 22px 15px 25px 13px; box-shadow: 7px 8px 0 rgb(36 16 6 / .32); }
+#bilan::backdrop { background: rgb(36 16 6 / .55); }
+#bilan h1 { margin: 0 0 4px; font: 700 27px/1.25 var(--main); } #bilan h2 { margin: 18px 0 7px; font: 700 17px/1.3 var(--main); }
+#bilan p { margin: 0 0 6px; } #bilan button { padding: 4px 13px; background: #fff7e0; border: 2px solid var(--encre); border-radius: 9px 12px 8px 12px; } #bilan button:hover { background: #fff; }
+#bilan .lien-note { display: grid; width: 100%; margin-bottom: 6px; padding: 7px 13px; text-align: left; } #bilan .lien-note span { font-size: 14px; }
+#bilan details { margin: 14px 0 0; } #bilan summary { cursor: pointer; font-weight: 600; } #bilan .teste { margin-top: 18px; } #bilan-fermer { position: sticky; bottom: 0; margin-top: 18px; background: #ffd95e !important; }
 #barre { position: fixed; left: 50%; bottom: 26px; width: min(660px, calc(100vw - 32px)); transform: translateX(-50%); transition: transform .2s, opacity .2s; }
 #barre.loin { transform: translate(-50%, 90px); opacity: 0; pointer-events: none; }
 #champ { width: 100%; padding: 13px 20px; font: 18px/1.4 "Segoe UI", sans-serif; color: var(--encre); background: var(--papier); border: 3px solid var(--encre); border-radius: 19px 13px 21px 12px; box-shadow: 5px 6px 0 rgb(36 16 6 / .32); }

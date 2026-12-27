@@ -22,7 +22,7 @@ test('range, relie, renomme, et la phrase brute ne fuit pas dans le nom publié'
   await c.restaurer(note.id); assert.equal(c.foret().liens.length, 1);
 });
 test('liens absurdes refusés', async () => {
-  const { c } = await base(), v = (l) => verifier(JSON.parse(rep({ liens: l })), c.foret(), c.estPublic).liens.length;
+  const { c } = await base(), v = (l) => verifier(JSON.parse(rep({ liens: l })), c.foret(), c.estPublic).notes[0].liens.length;
   assert.equal(v([lien()]), 1); assert.equal(v([lien({ force: 3 })]), 0); assert.equal(v([lien({ id: 'inexistante' })]), 0); assert.equal(v([lien({ type: 'ressemble' })]), 0); assert.equal(v([lien({ raison: 'Lié.' })]), 0); assert.equal(v([lien(), lien()]), 1);
   assert.equal(v([lien({ id: 'prix', force: 4 })]), 0); assert.equal(v([lien({ id: 'prix', force: 5, type: 'analogie' })]), 1); // autre tronc : plus exigeant
 });
