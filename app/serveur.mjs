@@ -52,9 +52,11 @@ async function api(req, chemin) {
   // Un site ouvert ailleurs ne peut ni poser cet en-tête, ni se faire passer pour l'app.
   const o = req.headers.origin;
   if (req.headers['x-glandee'] !== '1' || (o && !HOTES.has(o.replace(/^http:\/\//, '')))) throw Object.assign(new Error('Interdit'), { code: 403 });
-  if (chemin === '/api/session/son' || chemin === '/api/veille/son') { if (req.headers['content-type'] !== 'audio/pcm') throw Object.assign(new Error('Son attendu'), { code: 415 }); return session[chemin === '/api/veille/son' ? 'veille' : 'audio'](await lire(req, 1.5e6), echoDe(req)); }
+  if (chemin === '/api/session/son') { if (req.headers['content-type'] !== 'audio/pcm') throw Object.assign(new Error('Son attendu'), { code: 415 }); return session.audio(await lire(req, 1.5e6), echoDe(req)); }
   const d = await corps(req);
   if (chemin === '/api/session/debut') return session.debut(d);
+  // Ctrl+Alt+G : une seule fenêtre obéit, la dernière ouverte. Aucune ? Le raccourci en ouvre une.
+  if (chemin === '/api/session/bascule') { const f = [...ecoutes].findLast((r) => r.raccourci); f?.write('event: bascule\ndata: {}\n\n'); return { fenetre: Boolean(f) }; }
   if (chemin === '/api/session/fin') return session.fin();
   if (chemin === '/api/session/questions') return session.questions();
   if (chemin === '/api/notes') { const r = await coffre.ajouter(d); change({ ajout: r.note.id }); rangeur.reveiller(); return r; }
@@ -80,7 +82,7 @@ const serveur = http.createServer(async (req, res) => {
     if (url.pathname === '/sante') return fin(200, '{"app":"glandee"}', TYPES['.json']);
     if (url.pathname === '/api/flux' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-      res.write('retry: 1500\n\n'); ecoutes.add(res); req.on('close', () => ecoutes.delete(res)); return;
+      res.write('retry: 1500\n\n'); res.raccourci = url.searchParams.has('raccourci'); ecoutes.add(res); req.on('close', () => ecoutes.delete(res)); return;
     }
     if (url.pathname.startsWith('/api/')) {
       const r = await api(req, url.pathname);

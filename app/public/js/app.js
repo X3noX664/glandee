@@ -244,7 +244,7 @@ export async function demarrer() {
   } catch (e) { console.warn('3D indisponible :', e); scene = null; basculerListe(true); }
   $('#attente').hidden = true; majBarre();
   if (!demo) {
-    const flux = new EventSource('/api/flux'); let coupe = false;
+    const flux = new EventSource('/api/flux?raccourci'); let coupe = false;
     flux.addEventListener('foret', async (e) => {
       const d = JSON.parse(e.data), suivie = d.rangee && ouverte === d.rangee.ancien;
       if (suivie) ouverte = d.rangee.faits[0].id; // la fiche ouverte suit la note qui change de place
@@ -253,8 +253,7 @@ export async function demarrer() {
     flux.addEventListener('session', (e) => session.montrer(JSON.parse(e.data)));
     flux.addEventListener('prof', (e) => session.surProf(JSON.parse(e.data)));
     flux.addEventListener('taire', () => session.seTaire());
-    flux.addEventListener('appel', () => session.appele());
-    flux.addEventListener('stop', () => session.stoppe());
+    flux.addEventListener('bascule', () => session.basculer());
     flux.addEventListener('fin-demandee', (e) => session.finDemandee(JSON.parse(e.data)));
     flux.addEventListener('bilan', (e) => { $('#message').hidden = true; session.bilan(JSON.parse(e.data)); });
     flux.addEventListener('aller', (e) => { const q = JSON.parse(e.data).q, r = chercher(index, q)[0]; if (r) aller(r.n.id); else dire(`Aucune note trouvée pour « ${q} ».`); });
@@ -262,6 +261,6 @@ export async function demarrer() {
     flux.addEventListener('sauvegarde', (e) => afficherSauvegarde(JSON.parse(e.data)));
     flux.onerror = () => { coupe = true; }; flux.onopen = () => { if (coupe) { coupe = false; rafraichir().catch(() => {}); } };
   }
-  if (!demo) session.lancer();
+  if (!demo) { session.montrer(foret.session ?? { active: false }); if (new URLSearchParams(location.search).has('ecoute')) { history.replaceState(null, '', '/'); if (!session.active) session.basculer(); } }
   window.cerveau = { get etat() { return scene?.etat; }, get orbite() { return scene.orbite; }, get rendu() { return scene.rendu; }, get camera() { return scene.camera; }, get ratio() { return scene.ratio; }, get scene() { return scene; }, get foret() { return foret; }, qualite: { choix: qualite, eco, pourquoi }, voyager: (id) => scene.voyager(id), sortir: () => scene.sortir(), set gel(v) { scene.gel = v; } };
 }

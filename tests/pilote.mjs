@@ -22,7 +22,7 @@ const ADRESSE = `${SITE}${requete ? '?' + requete : ''}`;
 await mkdir(`${ICI}/captures`, { recursive: true });
 const profil = `${ICI}/profil-edge`;
 const args = [`--remote-debugging-port=${PORT}`, `--user-data-dir=${profil}`, '--no-first-run', '--no-default-browser-check',
-  '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
+  '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
   ...(arg('micro') ? ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${arg('micro')}%noloop`] : []),
   ...(visible ? ['--start-maximized', `--app=${ADRESSE}`] : ['--headless=new', ...(logiciel ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-gl=angle'] : ['--use-angle=d3d11', '--enable-gpu']), `--window-size=${taille}`, ADRESSE])];
 const edge = spawn(EDGE, args, { stdio: 'ignore' });
@@ -50,7 +50,7 @@ const jusqua = async (e, max = 8000) => { const t = Date.now(); while (Date.now(
 const souris = (type, x, y, o = {}) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...o });
 const clic = async (x, y) => { await souris('mouseMoved', x, y, { button: 'none' }); await souris('mousePressed', x, y); await souris('mouseReleased', x, y); };
 try {
-  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable'); if (lent > 1) await cdp('Emulation.setCPUThrottlingRate', { rate: lent });
+  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'const dire = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { u.volume = 0; dire(u); };' }); if (lent > 1) await cdp('Emulation.setCPUThrottlingRate', { rate: lent });
   const debut = Date.now(); await cdp('Page.reload');
   await pause(600); await jusqua('!!window.cerveau || document.querySelector("#attente")?.textContent.startsWith("La") === false', 25000);
   console.log('prêt en', Date.now() - debut - 600, 'ms (rechargement compris)');

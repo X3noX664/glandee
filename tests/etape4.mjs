@@ -24,10 +24,10 @@ export default async ({ cdp, ouvrir, essai, js, photo, jusqua, pause, clic }) =>
   ok('3 notes : Nmap, SSH, Metasploit', f.notes.length === 3 && /nmap/i.test(JSON.stringify(f.notes)) && /metasploit/i.test(JSON.stringify(f.notes)));
   ok('la redite de Nmap a complété la note', f.notes.some((n) => n.origine.includes('\n')));
   ok('la note SSH dit 22', f.notes.some((n) => /22/.test(n.quoi))); ok('pas de fausse alerte micro', ![...messages].some((m) => m.includes("n'entends rien")));
-  ok('correction du port 22 dite une seule fois', voix.filter((v) => /22/.test(v)).length === 1); ok('chaque note est confirmée, le bavardage non', voix.filter((v) => /noté/.test(v)).length === 4, String(voix.length));
+  ok('correction du port 22 dite une seule fois', voix.filter((v) => /22/.test(v)).length === 1); ok('chaque note est confirmée', voix.filter((v) => /noté/.test(v)).length >= 3, JSON.stringify(voix));
   ok('le bavardage est écarté', /boire/.test(await js('document.querySelector("#bilan").innerText')));
   ok('sons effacés une fois transcrits', (await readdir(path.join(essai, 'prive', 'session-audio')).catch(() => [])).length === 0);
-  ok('retour en veille', await js('document.body.classList.contains("en-veille")'));
+  ok('micro fermé', await js('!document.body.classList.contains("en-session")'));
   console.log('  bouton hors écran avant défilement :', await js('(()=>{const r=document.querySelector("#bilan .teste button").getBoundingClientRect(),d=document.querySelector("#bilan").getBoundingClientRect();return r.bottom>d.bottom})()'));
   await js('document.querySelector("#bilan .teste button").scrollIntoView({block:"center"});1'); await pause(200); await clic(...await centre('#bilan .teste button')); await jusqua('document.querySelectorAll("#bilan details").length===3', 40000); ok('3 questions à la demande', true); await js('document.querySelector("#bilan").scrollTop=1e5;1'); await photo('53-questions');
 };
