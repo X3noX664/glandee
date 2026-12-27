@@ -196,8 +196,8 @@ $('#vers-liste').onclick = () => basculerListe(!liste);
 // ---------- Rangement automatique ----------
 const enListe = (t) => (t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} et ${t.at(-1)}`);
 // Une note vient d'être rangée : où, reliée à quoi, et ce qui était faux.
-function annoncer({ faits, dictee }) {
-  session.surRangee({ faits, dictee });
+function annoncer({ faits, dictee, relance }) {
+  session.surRangee({ faits, dictee, relance });
   const r = faits.find((f) => f.correction) ?? faits[0], n = note(r.id); if (!n) return;
   const crees = faits.flatMap((f) => f.crees), voir = ['Voir', () => aller(r.id)], neuf = crees.length ? ` Nouveau ${enListe(crees)}.` : '';
   if (r.correction?.juste) return dire(`Correction : ${r.correction.juste}${neuf}`, voir, 20000);
@@ -251,6 +251,10 @@ export async function demarrer() {
       try { await rafraichir(d.ajout ?? null); if (d.rangee) { if (suivie && !liste) { scene?.poser(); fermerFiche(); } annoncer(d.rangee); } } catch (x) { dire(x.message); }
     });
     flux.addEventListener('session', (e) => session.montrer(JSON.parse(e.data)));
+    flux.addEventListener('prof', (e) => session.surProf(JSON.parse(e.data)));
+    flux.addEventListener('taire', () => session.seTaire());
+    flux.addEventListener('appel', () => session.appele());
+    flux.addEventListener('stop', () => session.stoppe());
     flux.addEventListener('fin-demandee', (e) => session.finDemandee(JSON.parse(e.data)));
     flux.addEventListener('bilan', (e) => { $('#message').hidden = true; session.bilan(JSON.parse(e.data)); });
     flux.addEventListener('aller', (e) => { const q = JSON.parse(e.data).q, r = chercher(index, q)[0]; if (r) aller(r.n.id); else dire(`Aucune note trouvée pour « ${q} ».`); });

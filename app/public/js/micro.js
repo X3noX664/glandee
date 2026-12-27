@@ -4,7 +4,7 @@ class Micro extends AudioWorkletProcessor {
   constructor() {
     super();
     this.trame = new Float32Array(TRAME); this.n = 0; this.avant = []; this.phrase = null; this.silence = 0; this.voix = 0; this.suite = 0; this.fond = -60; this.i = 0; this.haut = -100;
-    this.port.onmessage = (e) => { if (e.data.finir) { this.finir(); this.port.postMessage({ fini: true }); } };
+    this.port.onmessage = (e) => { if (e.data.couper) this.finir(); if (e.data.finir) { this.finir(); this.port.postMessage({ fini: true }); } };
   }
   finir() {
     const p = this.phrase; this.phrase = null; this.suite = 0; this.avant = [];

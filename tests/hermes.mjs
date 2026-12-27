@@ -15,7 +15,7 @@ export default async ({ ouvrir, essai, js, photo, jusqua, pause }) => {
   }
   const f = JSON.parse(await js('JSON.stringify(cerveau.foret.notes)')), d = await disque(); for (const n of f) console.log('  NOTE', n.titre, '|', n.quoi, '| origine :', n.origine);
   ok('micro ouvert sans clic, rien écrit avant « Hermès hacking »', avant !== null && !/\.wav|Durand/.test(avant));
-  ok('« Hermès » sans « hacking » ignoré', !/mails/i.test(d)); ok('ni Durand ni ta mère nulle part', !/Durand|mère/i.test(d)); ok('« Hermès hacking » seul : « Je t écoute »', voix.includes("Je t'écoute."));
+  ok('« Hermès » sans « hacking » ignoré', !/mails/i.test(d)); ok('ni Durand ni ta mère nulle part', !/Durand|mère/i.test(d)); ok('« Hermès hacking » seul : « Début de question »', voix.includes("Début de question."));
   ok('« OK, c est noté » après Nmap', voix.some((v) => v.startsWith("OK, c'est noté"))); ok('le port 21 est corrigé à voix haute', voix.some((v) => /noté, mais corrigé.*22/.test(v)));
   ok('« attends » ne déclenche aucune confirmation', voix.filter((v) => /noté/.test(v)).length === 3, `${voix.filter((v) => /noté/.test(v)).length} confirmations`);
   ok('« Hermès hacking, Gobuster... » en une seule phrase', f.some((n) => /gobuster/i.test(n.titre + n.quoi))); ok('un seul bilan', bilans === 1);

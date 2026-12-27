@@ -27,8 +27,8 @@ const sauvegarde = creerSauvegarde({
 const change = (d) => { sauvegarde.planifier(); diffuser('foret', d); };
 // En essai, l'IA est coupée sauf demande : les tests ne consomment pas ton abonnement.
 const rangeur = !ESSAI || process.env.GLANDEE_RANGEUR === 'oui'
-  ? creerRangeur({ coffre, surEtat: (e) => diffuser('rangeur', e), contexte: (id) => session.contexte(id), surEcartee: (n) => { session.ecartee(n); change({}); },
-    surRangee: (r) => { const dictee = session.rangee(r); change({ ajout: r.faits[0].note.id, rangee: { ancien: r.ancien, dictee, faits: r.faits.map((f) => ({ id: f.note.id, crees: f.crees, reliees: f.reliees, correction: f.correction, fusion: f.fusion })) } }); } })
+  ? creerRangeur({ coffre, surEtat: (e) => diffuser('rangeur', e), contexte: (id) => session.contexte(id), surEcartee: (n) => { session.ecartee(n); change({}); }, surQuestion: (n) => { session.questionTrouvee(n); change({}); },
+    surRangee: (r, mot) => { const { dictee, relance } = session.rangee(r, mot); change({ ajout: r.faits[0].note.id, rangee: { ancien: r.ancien, dictee, relance, faits: r.faits.map((f) => ({ id: f.note.id, crees: f.crees, reliees: f.reliees, correction: f.correction, fusion: f.fusion })) } }); } })
   : { etat: null, async reveiller() {}, separer() {} };
 const session = creerSession({ coffre, rangeur, oreille: creerOreille(), demander: demanderClaude, diffuser, surNote: (id) => { change({ ajout: id }); rangeur.reveiller(); } });
 

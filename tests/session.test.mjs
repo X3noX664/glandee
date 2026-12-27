@@ -6,17 +6,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { ouvrirCoffre } from '../app/coffre.mjs';
 import { creerRangeur } from '../app/rangeur.mjs';
-import { creerSession, comprendre, nettoyer, estEcho } from '../app/session.mjs';
+import { decoupeur, estQuestion } from '../app/prof.mjs';
+import { creerSession, comprendre, nettoyer, estEcho, sansEcho } from '../app/session.mjs';
 
 const neuf = () => mkdtemp(path.join(os.tmpdir(), 'glandee-s-'));
 const N = (titre, o = {}) => ({ titre, tronc: 'TryHackMe', domaine: 'Réseau', stade: 1, quoi: `Ce qu est ${titre}.`, tags: [], liens: [], ...o });
-async function monter(d, phrases, ia, { cles = [], ...plus } = {}) {
-  const coffre = await ouvrirCoffre(d), vus = [], questions = []; let session;
+async function monter(d, phrases, ia, { cles = [], prof = () => 'Réponse du prof.', ...plus } = {}) {
+  const coffre = await ouvrirCoffre(d), vus = [], questions = [], auProf = []; let session;
   const demander = async (q, consigne) => { if (consigne) return '{"retenir":["a"],"flou":[],"revoir":[],"questions":[{"q":"x","r":"y"}]}'; questions.push(q); return JSON.stringify(ia(q)); };
-  const rangeur = creerRangeur({ coffre, demander, attentes: [1e9], contexte: (i) => session.contexte(i), surRangee: (r) => session.rangee(r), surEcartee: (n) => session.ecartee(n) });
+  const rangeur = creerRangeur({ coffre, demander, attentes: [1e9], contexte: (i) => session.contexte(i), surRangee: (r, mot) => vus.push(['rangee', session.rangee(r, mot)]), surEcartee: (n) => session.ecartee(n), surQuestion: (n) => session.questionTrouvee(n) });
+  const enDirect = async (m, _, surTexte, signal) => { auProf.push(m); const t = await prof(m, signal); for (const x of t.match(/[\s\S]{1,7}/g)) surTexte(x); return t; };
   const oreille = { charger: async () => {}, alleger: async () => {}, dormir: async () => {}, cle: async () => cles.shift() ?? { reveil: false }, transcrire: async () => { const p = phrases.shift(); if (p instanceof Error) throw p; return p ?? ''; } };
-  session = creerSession({ coffre, rangeur, oreille, demander, diffuser: (t, x) => vus.push([t, x]), surNote: () => rangeur.reveiller(), attenteFin: 3000, ...plus });
-  return { coffre, session, vus, questions };
+  session = creerSession({ coffre, rangeur, oreille, demander, enDirect, diffuser: (t, x) => vus.push([t, x]), surNote: () => rangeur.reveiller(), attenteFin: 3000, ...plus });
+  return { coffre, session, vus, questions, auProf, dit: () => vus.filter(([t, x]) => t === 'prof' && x.phrase).map(([, x]) => x.phrase) };
 }
 const son = Buffer.alloc(3200);
 
@@ -80,4 +82,61 @@ test('elle ne note jamais sa propre voix, et garde ta phrase dite en même temps
   const { coffre, session } = await monter(await neuf(), ["OK, c'est noté.", "Ok c'est noter. Hydra teste des mots de passe", "Je t'écoute", 'Le port 21 est celui du FTP'], () => ({ notes: [N('Hydra')] })); await session.debut();
   for (const e of ["OK, c'est noté.", "OK, c'est noté.", "Je t'écoute.", 'SSH écoute sur le port 22. Le port 21 est celui du FTP.']) await session.audio(son, e); await new Promise((r) => setTimeout(r, 200));
   assert.deepEqual(coffre.foret().notes.map((n) => n.origine), ['Hydra teste des mots de passe']);
+});
+const attendre = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+test('« Hermès hacking stop » coupe l écoute, y compris mal transcrit, et « Hermès hacking » reprend la même session', async () => {
+  for (const p of ['Hermès hacking stop.', 'Hermès sacking stop.', 'Hermès à king, stop !', 'et là Hermès hacking stop']) {
+    const { coffre, session, vus } = await monter(await neuf(), ['Nmap scanne', p, 'chose privée', 'Hydra teste'], () => ({ notes: [N('X')] }), { cles: [{ reveil: true, seul: true }] }); await session.debut();
+    for (let i = 0; i < 3; i++) await session.audio(son); await attendre(); assert.equal(session.publique().active, false, p); assert.equal(session.publique().pause, true); assert.equal(vus.filter(([t]) => t === 'stop').length, 1);
+    assert.deepEqual(coffre.foret().notes.map((n) => n.origine), ['Nmap scanne']); await assert.rejects(session.audio(son), { code: 409 });
+    assert.equal((await session.veille(son)).reveil, true); assert.equal(session.publique().active, true); await session.audio(son); await attendre(); assert.equal(coffre.foret().notes.length, 2);
+  }
+});
+test('questions et affirmations bien séparées', () => {
+  for (const t of ['Tu en penses quoi des containers ?', 'Pourquoi on utilise le port 445', "J'ai pas compris le Kerberoasting", 'Du coup comment ça marche', 'Explique-moi SMB', 'Est-ce que tu m\'attends ?', "Et donc c'est quoi un hash"]) assert.equal(estQuestion(t), true, t);
+  for (const t of ['SSH écoute sur le port 22.', "Là j'ai appris pourquoi le port 445 est risqué", 'Un container, en gros, c\'est un peu comme une VM', 'Note que sudo -l montre les droits', 'Commande utile : nmap -sV']) assert.equal(estQuestion(t), false, t);
+});
+test('une question reçoit une réponse, et ne devient pas une note', async () => {
+  const { coffre, session, dit, auProf } = await monter(await neuf(), ['Un container partage le noyau', "C'est quoi la différence avec une VM ?", 'fin de session'], () => ({ notes: [N('Container')] }), { prof: () => 'Une VM a son propre noyau. Imagine un immeuble et une maison. Tu vois ?' }); await session.debut();
+  for (let i = 0; i < 3; i++) await session.audio(son); while (!session.bilan()) await attendre(10); const b = await session.bilan();
+  assert.deepEqual(dit(), ['Une VM a son propre noyau.', 'Imagine un immeuble et une maison.', 'Tu vois ?']); assert.equal(coffre.foret().notes.length, 1); assert.equal(b.questions[0].r, 'Une VM a son propre noyau. Imagine un immeuble et une maison. Tu vois ?'); assert.ok(auProf[0].includes('Enzo : Un container partage le noyau'));
+});
+test('le prof pose une question, ta réponse lui revient, et une bonne réponse est notée', async () => {
+  let k = 0; const { coffre, session, auProf, questions } = await monter(await neuf(), ['Pourquoi hors ligne ?', 'parce que tu as déjà le ticket chez toi'], () => ({ notes: [N('Hors ligne')] }), { prof: () => (k++ ? 'Exactement. [NOTER]' : 'Bonne question. À ton avis ?') }); await session.debut();
+  await session.audio(son); await attendre(60); await session.audio(son); await attendre(); assert.equal(auProf.length, 2); assert.ok(auProf[1].includes('Prof : Bonne question. À ton avis ?')); assert.equal(coffre.foret().notes[0].origine, 'parce que tu as déjà le ticket chez toi'); assert.ok(questions[0].includes('Le prof a dit : Bonne question. À ton avis ?'));
+});
+test('tu parles pendant sa réponse : il s arrête et tient compte des deux phrases', async () => {
+  let k = 0; const { session, dit, vus, auProf } = await monter(await neuf(), ['Pourquoi SMB ?', 'et comment on le protège ?'], () => ({ notes: [] }), { prof: (_, sig) => (k++ ? 'Voilà les deux.' : new Promise((ok, non) => sig.addEventListener('abort', () => non(Object.assign(new Error('x'), { interrompu: true }))))) }); await session.debut();
+  await session.audio(son); await attendre(40); await session.audio(son); await attendre(); assert.deepEqual(dit(), ['Voilà les deux.']); assert.ok(auProf[1].includes('Enzo : Pourquoi SMB ?')); assert.ok(vus.some(([t]) => t === 'taire'));
+});
+test('« ok » n interrompt pas, « stop » le fait taire, « note ça » garde son explication', async () => {
+  const { coffre, session, vus } = await monter(await neuf(), ["C'est quoi SMB ?", "Ok d'accord.", 'Note ça.', 'Stop.'], () => ({ notes: [N('SMB')] }), { prof: () => 'SMB partage des fichiers.' }); await session.debut();
+  await session.audio(son); await attendre(60); const n = () => vus.filter(([t]) => t === 'taire').length, a = n(); await session.audio(son); await attendre(40); assert.equal(n(), a);
+  await session.audio(son); await attendre(); assert.equal(coffre.foret().notes[0].origine, 'Explication du prof : SMB partage des fichiers.'); await session.audio(son); await attendre(40); assert.equal(n(), a + 1); assert.equal(session.publique().active, true);
+});
+test('question sans point d interrogation : le rangeur la repasse au prof ; IA muette : il le dit', async () => {
+  const a = await monter(await neuf(), ['les containers t en penses quoi'], () => ({ rien: false, question: true, notes: [] })); await a.session.debut(); await a.session.audio(son); await attendre(); assert.deepEqual(a.dit(), ['Réponse du prof.']); assert.equal(a.coffre.foret().notes.length, 0);
+  const b = await monter(await neuf(), ['Pourquoi ?'], () => ({}), { prof: async () => { throw new Error('hors ligne'); } }); await b.session.debut(); await b.session.audio(son); await attendre(); assert.match(b.dit()[0], /injoignable/);
+});
+test('une relance de prof, mais jamais deux de suite', async () => {
+  let k = 0; const { session, vus } = await monter(await neuf(), ['a un', 'b deux', 'c trois'], () => ({ relance: 'Et pourquoi ?', notes: [N(`Note ${k++}`)] }), { prof: () => '[NOTER]' }); await session.debut(); for (let i = 0; i < 3; i++) { await session.audio(son); await attendre(120); }
+  assert.deepEqual(vus.filter(([t]) => t === 'rangee').map(([, x]) => x.relance), ['Et pourquoi ?', '', 'Et pourquoi ?']);
+});
+test('découpage : phrases entières, adresses intactes, marqueurs jamais prononcés', () => {
+  const r = [], d = decoupeur((p) => r.push(p)); for (const c of 'Oui. Lance nmap sur 10.10.10.5 pour voir. **Ensuite** tu lis `-sV` ? [NOTER]') d.ajouter(c); const m = d.finir();
+  assert.deepEqual(r, ['Oui. Lance nmap sur 10.10.10.5 pour voir.', 'Ensuite tu lis -sV ?']); assert.ok(m.has('NOTER'));
+});
+test('sans casque : ses mots partent, les tiens restent', () => {
+  const dite = "Un container partage le noyau de ta machine, alors qu'une VM embarque un système complet. Imagine un immeuble : chaque appartement a sa porte, mais tout le monde partage les mêmes fondations. Du coup, si quelqu'un casse les fondations, qui est touché ?";
+  const entendu = dite.replace('a sa porte', 'à sa porte');
+  assert.equal(sansEcho(entendu, dite), '');
+  assert.equal(sansEcho(`${entendu} Bah tous les appartements, donc tous les containers.`, dite), 'Bah tous les appartements, donc tous les containers.');
+  assert.equal(sansEcho(entendu.replace('Imagine un immeuble : chaque', "Attends, c'est quoi le noyau exactement ? Chaque"), dite), "Attends, c'est quoi le noyau exactement ?");
+  assert.equal(sansEcho('Hydra teste des mots de passe', dite), 'Hydra teste des mots de passe');
+});
+test('après une question du prof, rien ne se perd : autre sujet, silence du prof ou interruption', async () => {
+  for (const suite of [() => '[NOTER]', () => '[RIEN]', (_, sig) => new Promise((ok, non) => sig.addEventListener('abort', () => non(Object.assign(new Error('x'), { interrompu: true }))))]) {
+    let k = 0; const { coffre, session } = await monter(await neuf(), ['Pourquoi Nmap ?', 'SSH écoute sur le port 21', 'Pourquoi SMB ?'], () => ({ notes: [N('SSH')] }), { prof: (m, sig) => (k++ === 1 ? suite(m, sig) : 'Voilà. Tu vois ?') }); await session.debut();
+    for (let i = 0; i < 3; i++) { await session.audio(son); await attendre(80); } await attendre(); assert.deepEqual(coffre.foret().notes.map((n) => n.origine), ['SSH écoute sur le port 21']);
+  }
 });

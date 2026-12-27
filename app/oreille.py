@@ -26,7 +26,7 @@ def dire(d):
 FANTOMES = re.compile(r"^\W*(sous-titr\w*.*|.*amara\.org.*|merci d.avoir regard\w*.*|abonne[zr]\W?.*|\W*)$", re.I)
 # « Hermès hacking » en tête de phrase, avec les déformations de l'accent (« Damès hacking », « Hermès à king »).
 # « Hermès » sans « hacking » ne déclenche rien.
-CLE = re.compile(r"^(?:(?:he|hey|eh|et|ok|okay|dis|allo) )*(?:[dl] ?)?h?[ae]r*e?mes+e?s? (?:h?a[ck]+h?ing?s?|h?a k+ing?s?)\b ?(.*)$")
+CLE = re.compile(r"^(?:(?:he|hey|eh|et|ok|okay|dis|allo) )*(?:[dl] ?)?h?[ae]r*e?mes+e?s? (?:[hs]?a[ck]+h?ing?s?|[hs]?a k+ing?s?)\b ?(.*)$")
 
 
 def plat(s):
@@ -61,6 +61,8 @@ def cle(d):
         son[debut:debut + 48000], language="fr", beam_size=1, temperature=0, without_timestamps=True, max_new_tokens=24,
         condition_on_previous_text=False, initial_prompt="Hermès hacking, note ça.", chunk_length=4)
     m = CLE.match(plat(" ".join(x.text for x in morceaux)))
+    if m and re.match(r"s?top+e?r?\b", m.group(1)):  # « Hermès hacking stop » alors qu'on n'écoute déjà plus
+        return {"reveil": False}
     # Rien derrière et son court : tu as seulement appelé. Sinon, il y a une phrase à noter.
     return {"reveil": bool(m), "seul": bool(m) and not m.group(1) and (voix[-1]["end"] - voix[0]["start"]) < 38400}
 
