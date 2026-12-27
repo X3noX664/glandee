@@ -46,6 +46,11 @@
         "id": "scripting",
         "nom": "Scripting",
         "couleur": "#a8a13a"
+      },
+      {
+        "id": "systemes",
+        "nom": "Systèmes",
+        "couleur": "#5fae74"
       }
     ]
   }
