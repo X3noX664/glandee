@@ -54,7 +54,7 @@ test('note jetée pendant que l IA réfléchit : rien ne réapparaît', async ()
 test('correction gardée en privé', async () => {
   const { d, c } = await base(); await c.ajouter({ texte: 'ssh est sur le port 21' });
   await creerRangeur({ coffre: c, demander: async () => rep({ titre: 'SSH', correction: { faux: 'port 21', juste: 'SSH écoute sur le port 22.' } }) }).reveiller();
-  assert.equal((await ouvrirCoffre(d)).foret().notes.find((n) => n.id === 'ssh').correction.juste, 'SSH écoute sur le port 22.'); assert.ok(!(await readFile(path.join(d, 'notes/tryhackme/ssh.md'), 'utf8')).includes('21'));
+  assert.equal((await ouvrirCoffre(d)).foret().notes.find((n) => n.id === 'ssh').correction.juste, 'SSH écoute sur le port 22.'); assert.doesNotMatch((await readFile(path.join(d, 'notes/tryhackme/ssh.md'), 'utf8')).replace(/^(cree|modifie):.*$/gm, ''), /21/); // sans les dates, qui peuvent contenir 21
 });
 test('coupure au milieu du rangement : pas de doublon', async () => {
   const { d, c } = await base(); const { note } = await c.ajouter({ texte: 'coupure' }); const f = path.join(d, 'prive/a-ranger', note.id + '.md'), avant = await readFile(f);
