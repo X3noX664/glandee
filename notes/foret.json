@@ -1,0 +1,52 @@
+{
+  "tryhackme": {
+    "nom": "TryHackMe",
+    "domaines": [
+      {
+        "id": "reseau",
+        "nom": "Réseau",
+        "couleur": "#8fbf3f"
+      },
+      {
+        "id": "linux",
+        "nom": "Linux",
+        "couleur": "#e2702e"
+      },
+      {
+        "id": "windows",
+        "nom": "Windows",
+        "couleur": "#e8b92f"
+      },
+      {
+        "id": "active-directory",
+        "nom": "Active Directory",
+        "couleur": "#4fa3a5"
+      },
+      {
+        "id": "pentest-et-exploitation",
+        "nom": "Pentest et exploitation",
+        "couleur": "#c9524a"
+      },
+      {
+        "id": "web",
+        "nom": "Web",
+        "couleur": "#b98ad0"
+      },
+      {
+        "id": "cryptographie",
+        "nom": "Cryptographie",
+        "couleur": "#6f9fd8"
+      },
+      {
+        "id": "defense-et-forensique",
+        "nom": "Défense et forensique",
+        "couleur": "#d98fa6"
+      },
+      {
+        "id": "scripting",
+        "nom": "Scripting",
+        "couleur": "#a8a13a"
+      }
+    ]
+  }
+}
