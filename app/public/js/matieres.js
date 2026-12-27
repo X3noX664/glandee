@@ -366,6 +366,24 @@ export function matiereSeve(couleur) {
   });
 }
 
+// Liane : à l'encre, colorée selon le type du lien. visee = la note survolée, seules ses lianes restent.
+export function matiereLiane(toutes) {
+  return new THREE.ShaderMaterial({
+    uniforms: { visee: { value: -1 }, pousse: { value: 1 }, toutes: { value: toutes ? 1 : 0 } },
+    vertexShader: `attribute vec4 infos; attribute vec3 teinte; attribute vec2 brin; uniform float visee,toutes; varying vec3 vN,vV,vC; varying float vS,vR; varying vec2 vB;
+      void main(){ vec3 coeur=position-normal*.05; float loin=length((modelViewMatrix*vec4(coeur,1.)).xyz);
+        // Épaisse de loin pour rester lisible, fine de près pour ne pas cacher le gland. Des noeuds de place en place.
+        float r=clamp(loin*.0042,.02,.1)*(1.+.28*sin(brin.y*5.3+infos.x)); vB=brin; vec4 p=modelViewMatrix*vec4(coeur+normal*r,1.); vN=normalMatrix*normal; vV=-p.xyz; vC=teinte; vS=infos.w; vR=infos.z;
+        bool sienne=abs(infos.x-visee)<.5||abs(infos.y-visee)<.5;
+        bool vue=visee>=0.?sienne:(toutes>.5||infos.z>.5);
+        gl_Position=vue?projectionMatrix*p:vec4(2.,2.,2.,1.); }`,
+    fragmentShader: `uniform float pousse; varying vec3 vN,vV,vC; varying float vS,vR; varying vec2 vB;
+      void main(){ if(vR>.5&&vS>pousse) discard; float f=abs(dot(normalize(vN),normalize(vV)));
+        float t=fract(vB.x*2.+vB.y*2.1), fibre=smoothstep(.0,.05,t)*smoothstep(.2,.15,t);
+        vec3 c=f<.5?vec3(.1,.043,.024):mix(vC*(f>.86?1.06:.76),vec3(.16,.07,.035),fibre*.8); if(vR>.5) c=mix(c,vec3(1.,.93,.7),smoothstep(.1,0.,abs(vS-pousse))*step(pousse,.999)); gl_FragColor=vec4(c,1.); }`,
+  });
+}
+
 // ---------- Version éco ----------
 // Même dessin à l'encre, mais sans relief calculé : pas de déplacement des sommets, pas de bruit sur les bords.
 const TROUS_ECO = /* glsl */ `

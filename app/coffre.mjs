@@ -57,7 +57,11 @@ export async function ouvrirCoffre(racine) {
   const dossier = (t) => (estPublic(t) ? P('notes', t) : P('prive', t));
   const fichierDe = (n) => path.join(dossier(n.tronc), `${n.id}.md`);
   const notes = new Map(), troncs = new Map(), illisibles = [];
-  let liens = [];
+  let liens = [], refus = await lireJson(P('prive', 'liens-refuses.json'), []);
+  const corrections = await lireJson(P('prive', 'corrections.json'), {}); // tes erreurs corrigées restent chez toi
+  const renommees = new Map(); // ancien id -> nouvel id, quand une note est rangée
+  const suivre = (id) => { while (!notes.has(id) && renommees.has(id)) id = renommees.get(id); return id; };
+  const paire = (x, y) => (l) => (l.de === x && l.vers === y) || (l.de === y && l.vers === x);
   let file = Promise.resolve(); // une écriture à la fois
   const enFile = (f) => { const p = file.then(f); file = p.catch(() => {}); return p; };
 
@@ -79,6 +83,8 @@ export async function ouvrirCoffre(racine) {
     }
     liens.push(...await lireJson(P(base, 'liens.json'), []));
   }
+  // Coupure au milieu d'un rangement : la version rangée existe déjà, l'originale est en trop.
+  for (const n of [...notes.values()]) if (n.tronc === A_RANGER && [...notes.values()].some((x) => x.tronc !== A_RANGER && x.cree === n.cree && x.origine === n.origine)) { notes.delete(n.id); await rm(P('prive', A_RANGER, `${n.id}.md`), { force: true }); }
 
   async function ecrireStructure() {
     const partie = (pub) => Object.fromEntries([...troncs].filter(([id]) => estPublic(id) === pub));
@@ -98,15 +104,16 @@ export async function ouvrirCoffre(racine) {
     const d = dom(ligne(nom, 40), t.domaines.length); t.domaines.push(d); return { d, cree: true };
   }
 
-  const ajouter = (e) => enFile(async () => {
-    const trouves = [];
+  // Construit une note propre et masquée. range : elle a un titre, un sujet et un domaine.
+  async function fabriquer(e, { origine: dite = e.origine ?? e.texte, cree = null } = {}) {
+    const trouves = [], crees = [];
     const net = (v, f, max) => { const r = masquer(f(v, max)); trouves.push(...r.trouves); return r.texte; };
-    const origine = net(e.origine ?? e.texte, bloc, 8000);
+    const origine = net(dite, bloc, 8000);
     const range = Boolean(e.titre && e.tronc && e.domaine);
     if (!range && !origine) throw Object.assign(new Error('La note est vide.'), { code: 400 });
     const phrase = ligne(origine, 400);
     const titre = net(e.titre, ligne, 90) || (phrase.length > 58 ? phrase.slice(0, 58).replace(/\s+\S*$/, '') + '…' : phrase);
-    let tronc = A_RANGER, domaine = null, domaine2 = null; const crees = [];
+    let tronc = A_RANGER, domaine = null, domaine2 = null;
     if (range) {
       const nomTronc = net(e.tronc, ligne, 40); tronc = slug(nomTronc);
       if (RESERVES.has(tronc)) throw Object.assign(new Error('Nom de sujet réservé.'), { code: 400 });
@@ -115,23 +122,52 @@ export async function ouvrirCoffre(racine) {
       if (e.domaine2) { const b = trouverDomaine(tronc, net(e.domaine2, ligne, 40)); domaine2 = b.d.id === domaine ? null : b.d.id; if (b.cree) crees.push(`domaine « ${b.d.nom} »`); }
     }
     const base = slug(titre); let id = base, i = 2;
-    while (notes.has(id) || await readFile(P('prive', 'corbeille', `${id}.json`)).then(() => true, () => false)) id = `${base}-${i++}`;
+    while (notes.has(id) || renommees.has(id) || await readFile(P('prive', 'corbeille', `${id}.json`)).then(() => true, () => false)) id = `${base}-${i++}`;
     const maintenant = new Date().toISOString();
     const n = {
       id, tronc, domaine, domaine2, titre, stade: Math.min(5, Math.max(1, Math.round(Number(e.stade)) || 1)),
       quoi: net(e.quoi, ligne, 300), description: range ? net(e.description, bloc, 6000) : origine, commande: net(e.commande, bloc, 2000),
-      tags: (Array.isArray(e.tags) ? e.tags : []).map((t) => net(t, ligne, 30)).filter(Boolean).slice(0, 6), cree: maintenant, modifie: maintenant, origine,
+      tags: (Array.isArray(e.tags) ? e.tags : []).map((t) => net(t, ligne, 30)).filter(Boolean).slice(0, 6), cree: cree ?? maintenant, modifie: maintenant, origine,
     };
+    return { n, trouves, crees, range };
+  }
+  async function poser(n, range) {
     // La phrase brute d'abord : quoi qu'il arrive ensuite, elle est sauvée.
-    if (origine) await ecrire(P('prive', 'brut', `${id}.txt`), origine);
+    if (n.origine) await ecrire(P('prive', 'brut', `${n.id}.txt`), n.origine);
     await ecrire(fichierDe(n), versMarkdown(n));
-    notes.set(id, n);
+    notes.set(n.id, n);
     if (range) await ecrireStructure();
+  }
+
+  const ajouter = (e) => enFile(async () => {
+    const { n, trouves, crees, range } = await fabriquer(e); await poser(n, range);
     return { note: n, masques: trouves, crees };
   });
 
-  const jeter = (id) => enFile(async () => {
-    const n = notes.get(id); if (!n) throw Object.assign(new Error('Note introuvable.'), { code: 404 });
+  // Une note brute devient une note rangée et reliée. L'originale ne disparaît qu'une fois la nouvelle écrite.
+  const ranger = (id, e) => enFile(async () => {
+    const a = notes.get(id); if (!a || a.tronc !== A_RANGER) return null; // jetée entre-temps
+    const { n, crees } = await fabriquer(e, { origine: a.origine, cree: a.cree });
+    await poser(n, true);
+    notes.delete(id); renommees.set(id, n.id);
+    await rm(P('prive', A_RANGER, `${id}.md`), { force: true }); await rm(P('prive', 'brut', `${id}.txt`), { force: true });
+    if (e.correction || e.doute) {
+      const net = (v) => masquer(ligne(v, 400)).texte;
+      corrections[n.id] = { ...(e.correction ? { faux: net(e.correction.faux), juste: net(e.correction.juste) } : {}), ...(e.doute ? { doute: net(e.doute) } : {}) };
+      await ecrire(P('prive', 'corrections.json'), JSON.stringify(corrections, null, 2) + '\n');
+    }
+    const reliees = [];
+    for (const l of e.liens ?? []) {
+      if (!notes.has(l.id) || l.id === n.id || !LIENS.has(l.type) || refus.some(paire(n.id, l.id))) continue;
+      const [de, vers] = l.avant ? [l.id, n.id] : [n.id, l.id];
+      liens.push({ de, vers, type: l.type, raison: masquer(ligne(l.raison, 240)).texte }); reliees.push(l.id);
+    }
+    if (reliees.length) await ecrireLiens();
+    return { ancien: id, note: n, crees, reliees, correction: corrections[n.id] ?? null };
+  });
+
+  const jeter = (ancien) => enFile(async () => {
+    const id = suivre(ancien), n = notes.get(id); if (!n) throw Object.assign(new Error('Note introuvable.'), { code: 404 });
     const siens = liens.filter((l) => l.de === id || l.vers === id);
     await ecrire(P('prive', 'corbeille', `${id}.json`), JSON.stringify({ note: n, liens: siens, le: new Date().toISOString() }, null, 2));
     await rm(fichierDe(n), { force: true });
@@ -141,7 +177,7 @@ export async function ouvrirCoffre(racine) {
   });
 
   const restaurer = (id) => enFile(async () => {
-    const f = P('prive', 'corbeille', `${slug(id)}.json`), c = await lireJson(f, null);
+    const f = P('prive', 'corbeille', `${slug(renommees.get(id) ?? id)}.json`), c = await lireJson(f, null);
     if (!c) throw Object.assign(new Error('Rien à restaurer.'), { code: 404 });
     await ecrire(fichierDe(c.note), versMarkdown(c.note)); notes.set(c.note.id, c.note);
     const utiles = c.liens.filter((l) => notes.has(l.de) && notes.has(l.vers));
@@ -152,13 +188,26 @@ export async function ouvrirCoffre(racine) {
   const lier = (l) => enFile(async () => {
     if (!notes.has(l.de) || !notes.has(l.vers) || l.de === l.vers) throw Object.assign(new Error('Lien impossible.'), { code: 400 });
     if (!LIENS.has(l.type) || !ligne(l.raison, 240)) throw Object.assign(new Error('Un lien demande un type connu et une raison.'), { code: 400 });
-    if (liens.some((x) => (x.de === l.de && x.vers === l.vers) || (x.de === l.vers && x.vers === l.de))) return { deja: true };
+    if (liens.some(paire(l.de, l.vers))) return { deja: true };
+    if (refus.some(paire(l.de, l.vers))) return { deja: true, refuse: true }; // coupé par toi : il ne revient pas
     liens.push({ de: l.de, vers: l.vers, type: l.type, raison: masquer(ligne(l.raison, 240)).texte }); await ecrireLiens(); return { ok: true };
+  });
+
+  // Couper un lien, pour de bon. relier() défait seulement ce geste.
+  const delier = ({ de, vers }) => enFile(async () => {
+    const l = liens.find(paire(de, vers)); if (!l) throw Object.assign(new Error('Lien introuvable.'), { code: 404 });
+    refus.push(l); await ecrire(P('prive', 'liens-refuses.json'), JSON.stringify(refus, null, 2) + '\n');
+    liens = liens.filter((x) => x !== l); await ecrireLiens(); return { ok: true };
+  });
+  const relier = ({ de, vers }) => enFile(async () => {
+    const l = refus.find(paire(de, vers)); if (!l || !notes.has(l.de) || !notes.has(l.vers)) throw Object.assign(new Error('Rien à remettre.'), { code: 404 });
+    liens.push(l); await ecrireLiens();
+    refus = refus.filter((x) => x !== l); await ecrire(P('prive', 'liens-refuses.json'), JSON.stringify(refus, null, 2) + '\n'); return { ok: true };
   });
 
   const foret = () => ({
     troncs: [...troncs].map(([id, t]) => ({ id, nom: t.nom, domaines: t.domaines, publie: estPublic(id) })),
-    notes: [...notes.values()].sort((a, b) => (a.cree < b.cree ? -1 : a.cree > b.cree ? 1 : 0)), liens, illisibles,
+    notes: [...notes.values()].map((n) => (corrections[n.id] ? { ...n, correction: corrections[n.id] } : n)).sort((a, b) => (a.cree < b.cree ? -1 : a.cree > b.cree ? 1 : 0)), liens, illisibles,
   });
-  return { ajouter, jeter, restaurer, lier, foret, racine, estPublic, attendre: () => file };
+  return { ajouter, ranger, jeter, restaurer, lier, delier, relier, foret, racine, estPublic, attendre: () => file };
 }

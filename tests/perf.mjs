@@ -4,7 +4,9 @@ export default async ({ ouvrir, api, js, jusqua, pause, photo }) => {
   const D = ['Réseau', 'Linux', 'Windows', 'Active Directory', 'Pentest et exploitation', 'Web', 'Cryptographie', 'Défense et forensique', 'Scripting'];
   const ids = [];
   for (let i = 0; i < N; i++) ids.push((await api('notes', { titre: `Note d'essai ${i + 1}`, tronc: 'TryHackMe', domaine: D[i % D.length], stade: 1 + (i % 5), quoi: 'Essai.', origine: 'essai' })).note.id);
-  await ouvrir(); await pause(1200);
+  const L = Number(process.argv.find((a) => a.startsWith('--l='))?.slice(4) ?? 0), T = ['prerequis', 'enchainement', 'defense', 'analogie'];
+  for (let i = 0; i < L; i++) await api('liens', { de: ids[(i * 13) % N], vers: ids[(i * 29 + 5) % N], type: T[i % 4], raison: `Raison d'essai ${i}` });
+  await ouvrir(); await pause(1200); console.log(`${await js('cerveau.foret.liens.length')} liens`);
   console.log(`${N} notes | ${await js('JSON.stringify(cerveau.qualite)')} | ${await js('innerWidth+"x"+innerHeight')} | visibles en 3D ${await js('cerveau.scene.arbre.notes.size')}`);
   await photo(`perf-${N}-${await js('cerveau.qualite.eco?"eco":"haute"')}`);
   const t = await js(`new Promise((ok)=>{const t=[];let d=performance.now();const fin=d+3000;const f=(ms)=>{t.push(ms-d);d=ms;cerveau.orbite.cap+=.012;if(ms<fin)requestAnimationFrame(f);else{t.shift();t.sort((a,b)=>a-b);ok({n:t.length,med:t[t.length>>1],p99:t[Math.floor(t.length*.99)],a:cerveau.rendu.info.render.calls,k:cerveau.rendu.info.render.triangles})}};requestAnimationFrame(f)})`);

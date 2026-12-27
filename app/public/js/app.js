@@ -23,9 +23,10 @@ async function rafraichir(ajout = null) {
   foret = demo ? EXEMPLES : await appel('/api/foret');
   index = preparer(foret.notes, (n) => lieu(n));
   if (foret.sauvegarde) afficherSauvegarde(foret.sauvegarde);
+  afficherRangeur(foret.rangeur);
   if (foret.illisibles?.length) dire(`${foret.illisibles.length} note(s) illisible(s) : ${foret.illisibles[0]}`);
   neuve = ajout;
-  if (ouverte && !note(ouverte)) fermerFiche();
+  if (ouverte && !note(ouverte)) fermerFiche(); else if (ouverte) { const h = $('#fiche').scrollTop, brut = $('#f-brut').open, actif = document.activeElement; ouvrirFiche(ouverte); $('#fiche').scrollTop = h; $('#f-brut').open = brut; if (actif === champ) champ.focus(); }
   dessinerTroncs(); dessinerListe(); majBarre();
   await planterArbre();
 }
@@ -70,22 +71,30 @@ const crochets = {
 function ouvrirFiche(id) {
   const n = note(id); if (!n) return;
   ouverte = id; const st = STADES[n.stade], range = n.tronc !== 'a-ranger';
-  $('#f-lieu').textContent = lieu(n); $('#f-stade').textContent = range ? `${st.nom} : ${st.sens}` : "Enregistrée telle quelle, pas encore rangée.";
+  $('#f-lieu').textContent = lieu(n); $('#f-stade').textContent = range ? `${st.nom} : ${st.sens}` : "Enregistrée telle quelle. Elle se range toute seule.";
   $('#f-titre').textContent = n.titre; $('#f-quoi').textContent = n.quoi; $('#f-quoi').hidden = !n.quoi;
   $('#f-desc').textContent = n.description; $('#f-desc').hidden = !n.description;
   $('#f-cmd').textContent = n.commande; $('#f-commande').hidden = !n.commande;
   $('#f-tags').textContent = n.tags?.length ? n.tags.map((t) => `#${t}`).join('  ') : ''; $('#f-tags').hidden = !n.tags?.length;
   $('#f-origine').textContent = `« ${n.origine} »`; $('#f-brut').hidden = !range || !n.origine; $('#f-brut').open = false;
+  const c = n.correction; $('#f-correction').hidden = !c;
+  if (c) $('#f-correction').replaceChildren(...[c.juste && elt('strong', { textContent: 'Corrigé' }), c.juste && elt('span', { textContent: c.juste }), c.juste && c.faux && elt('small', { textContent: `Tu avais dit : ${c.faux}` }), c.doute && elt('strong', { textContent: 'Pas sûr' }), c.doute && elt('span', { textContent: c.doute })].filter(Boolean));
   const siens = foret.liens.filter((l) => (l.de === id && note(l.vers)) || (l.vers === id && note(l.de)));
   $('#f-ou').hidden = !siens.length;
   $('#f-liens').replaceChildren(...siens.map((l) => {
     const a = note(l.de === id ? l.vers : l.de);
     const b = elt('button', { type: 'button', onclick: () => aller(a.id, l) }, elt('small', { textContent: TYPES_LIENS[l.type] + (a.id === venant ? ' · tu viens de là' : '') }), elt('strong', { textContent: a.titre }), elt('span', { textContent: l.raison }));
-    b.dataset.vers = a.id; b.style.setProperty('--dom', couleurDe(a)); return b;
+    b.dataset.vers = a.id; b.dataset.type = l.type; b.style.setProperty('--dom', couleurDe(a)); if (demo) return b;
+    const x = elt('button', { type: 'button', className: 'couper', textContent: '×', title: 'Couper ce lien. Il ne reviendra pas.', onclick: () => couper(l, a.titre) }); x.setAttribute('aria-label', `Couper le lien vers ${a.titre}`);
+    return elt('div', { className: 'lien' }, b, x);
   }));
   $('#f-jeter').hidden = demo; $('#retour').firstChild.textContent = liste ? 'Fermer ' : "Revoir l'arbre ";
   const f = $('#fiche'); f.style.setProperty('--dom', couleurDe(n)); f.inert = false; f.classList.add('ouverte'); f.scrollTop = 0;
   $('#f-titre').focus({ preventScroll: true });
+}
+async function couper(l, titre) {
+  const paire = { de: l.de, vers: l.vers };
+  try { await appel('/api/liens/couper', paire); dire(`Lien vers « ${titre} » coupé. Il ne reviendra pas.`, ['Annuler', () => appel('/api/liens/remettre', paire)]); } catch (e) { dire(e.message); }
 }
 function fermerFiche() { ouverte = null; $('#fiche').classList.remove('ouverte'); $('#fiche').inert = true; }
 function reculer() {
@@ -180,12 +189,29 @@ function basculerListe(oui) {
 }
 $('#vers-liste').onclick = () => basculerListe(!liste);
 
+// ---------- Rangement automatique ----------
+const enListe = (t) => (t.length < 2 ? t.join('') : `${t.slice(0, -1).join(', ')} et ${t.at(-1)}`);
+// Une note vient d'être rangée : où, reliée à quoi, et ce qui était faux.
+function annoncer(r) {
+  const n = note(r.id); if (!n) return;
+  const voir = ['Voir', () => aller(r.id)], neuf = r.crees.length ? ` Nouveau ${enListe(r.crees)}.` : '';
+  if (r.correction?.juste) return dire(`Correction : ${r.correction.juste}${neuf}`, voir, 20000);
+  if (r.correction?.doute) return dire(`Pas sûr : ${r.correction.doute}`, voir, 20000);
+  const amis = r.reliees.map((id) => note(id)?.titre).filter(Boolean);
+  dire(`« ${n.titre} » rangée dans ${domaineDe(n)?.nom ?? lieu(n)}${amis.length ? `, reliée à ${enListe(amis)}` : ''}.${neuf}`, voir);
+}
+function afficherRangeur(e) {
+  const z = $('#rangeur'); z.textContent = !e?.reste ? '' : e.encours ? `Rangement en cours (${e.reste})` : `${e.reste} à ranger`;
+  z.classList.toggle('souci', Boolean(e?.reste && e.erreur && !e.encours));
+  z.title = e?.erreur ? `${e.erreur}\nTa note est enregistrée.${e.prochain ? ` Nouvel essai à ${new Date(e.prochain).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : ''}` : '';
+}
+
 // ---------- Messages et sauvegarde ----------
 let minuteur;
-function dire(texte, action) {
+function dire(texte, action, duree = action ? 9000 : 6000) {
   const z = $('#message'); z.replaceChildren(texte); clearTimeout(minuteur);
   if (action) z.append(elt('button', { type: 'button', textContent: action[0], onclick: async () => { z.hidden = true; try { await action[1](); } catch (e) { dire(e.message); } } }));
-  z.hidden = false; minuteur = setTimeout(() => { z.hidden = true; }, action ? 9000 : 6000);
+  z.hidden = false; minuteur = setTimeout(() => { z.hidden = true; }, duree);
 }
 function afficherSauvegarde(s) {
   const z = $('#sauvegarde'), h = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -209,7 +235,12 @@ export async function demarrer() {
   $('#attente').hidden = true; majBarre();
   if (!demo) {
     const flux = new EventSource('/api/flux'); let coupe = false;
-    flux.addEventListener('foret', (e) => rafraichir(JSON.parse(e.data).ajout ?? null).catch((x) => dire(x.message)));
+    flux.addEventListener('foret', async (e) => {
+      const d = JSON.parse(e.data), suivie = d.rangee && ouverte === d.rangee.ancien;
+      if (suivie) ouverte = d.rangee.id; // la fiche ouverte suit la note qui change de place
+      try { await rafraichir(d.ajout ?? null); if (d.rangee) { if (suivie && !liste) { scene?.poser(); fermerFiche(); } annoncer(d.rangee); } } catch (x) { dire(x.message); }
+    });
+    flux.addEventListener('rangeur', (e) => afficherRangeur(JSON.parse(e.data)));
     flux.addEventListener('sauvegarde', (e) => afficherSauvegarde(JSON.parse(e.data)));
     flux.onerror = () => { coupe = true; }; flux.onopen = () => { if (coupe) { coupe = false; rafraichir().catch(() => {}); } };
   }

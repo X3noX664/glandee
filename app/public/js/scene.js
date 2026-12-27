@@ -1,6 +1,6 @@
 // La 3D, seule. Elle ne connaît ni la recherche ni la fiche : elle montre un tronc et voyage dedans.
 import * as THREE from '/vendor/three.module.js';
-import { construireArbre } from './arbre.js';
+import { construireArbre, lianes } from './arbre.js';
 import { gland, brindille, larve, partages, glandsEco, brindillesEco } from './glands.js';
 import { Q, choix, eco } from './qualite.js';
 import { partage, matiereCiel, matiereSol, matiereSeve } from './matieres.js';
@@ -23,7 +23,7 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
   const vers = Array.from({ length: Q.vers }, () => { const v = larve(); v.visible = false; scene.add(v); return v; });
   const soleil = new THREE.DirectionalLight('#fff3d6', 2.6); soleil.position.set(6, 7, 4.5); scene.add(soleil, new THREE.HemisphereLight('#dfe8c0', '#4a3020', 1.5));
 
-  let arbre = null, vivant = null, noms = [], etiquettes = [], choisiLe = -1e9, sale = true, enAttente = null, chantier = 0;
+  let arbre = null, vivant = null, liane = null, pousse = 1, noms = [], etiquettes = [], choisiLe = -1e9, sale = true, enAttente = null, chantier = 0;
   const etat = { mode: 'foret', note: null, venant: null, voyage: null, tronc: null, derniere: [] };
   const DEPART = { cap: 0.16, site: 0.06, dist: 20 };
   const orbite = { ...DEPART, vCap: DEPART.cap, vSite: DEPART.site, vDist: DEPART.dist };
@@ -56,11 +56,13 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
       g.add(glandsEco(l.map((n) => ({ pos: n.gland, yaw: n.cap, stade: n.note.stade }))),
         brindillesEco(l.map((n) => ({ debut: n.P.clone().addScaledVector(n.D, n.Re * 0.9).add(new THREE.Vector3(0, 0.62, 0)), fin: n.gland.clone().add(new THREE.Vector3(0, haut[n.note.stade] + 0.32, 0)) }))));
     }
+    const li = lianes(foret.liens, a.notes, neuve); if (li) g.add(li);
     await rendu.compileAsync(g, camera, scene);
     if (tour !== chantier) { jeter(g); return; }
     if (etat.voyage) { jeter(g); enAttente = [foret, neuve]; return; }
     const ancien = vivant; scene.add(g); if (ancien) { scene.remove(ancien); jeter(ancien); }
-    vivant = g; arbre = a; dedans = null; marquer();
+    vivant = g; arbre = a; liane = li; dedans = null; marquer();
+    pousse = li?.userData.neuves && !doux.matches ? 0 : 1; if (li) li.material.uniforms.pousse.value = pousse;
     vers.forEach((v, i) => { const p = a.gites[i]; v.visible = Boolean(p); if (p) { v.position.copy(p.pos); v.quaternion.copy(p.q); v.scale.setScalar(p.taille); } });
     if (etat.tronc !== foret.tronc) Object.assign(orbite, DEPART);
     etat.tronc = foret.tronc;
@@ -87,7 +89,7 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
     }
     const fin = new THREE.Quaternion(); viser(b.oeil, b.gland, fin);
     etat.voyage = { courbe, L, duree, t: 0, depart: camera.quaternion.clone(), fin, id, de, seve, images: [], fov0: camera.fov };
-    etat.mode = 'voyage'; zoneNoms.hidden = true;
+    etat.mode = 'voyage'; zoneNoms.hidden = true; viserLiane(id);
     surDepart(de, id, lien);
     return true;
   }
@@ -114,7 +116,7 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
     if (basculerSiSaccade(v)) return;
     if (v.seve) { scene.remove(v.seve); v.seve.geometry.dispose(); v.seve.material.dispose(); }
     partage.vitesse.value = 0; etat.derniere = v.images;
-    if (v.sortie) { etat.mode = 'foret'; etat.note = null; etat.venant = null; zoneNoms.hidden = false; surForet(); }
+    if (v.sortie) { viserLiane(null); etat.mode = 'foret'; etat.note = null; etat.venant = null; zoneNoms.hidden = false; surForet(); }
     else { camera.quaternion.copy(v.fin); etat.mode = 'note'; etat.venant = v.de; etat.note = v.id; surArrivee(v.id, v.de); }
     if (enAttente) { const [f, n] = enAttente; enAttente = null; charger(f, n); }
   }
@@ -145,7 +147,7 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
     // Une réserve d'étiquettes réutilisées : 1000 notes ne créent pas 1000 éléments à l'écran.
     etiquettes = Array.from({ length: Math.min(Q.etiquettes, arbre.notes.size) }, () => {
       const e = document.createElement('button'); e.type = 'button'; e.className = 'note'; e.hidden = true; zoneNoms.append(e);
-      const t = { e, info: null, l: 0 }; e.onclick = () => t.info && surChoix(t.info.note.id); return t;
+      const t = { e, info: null, l: 0 }; e.onclick = () => t.info && surChoix(t.info.note.id); e.onpointerenter = e.onfocus = () => viserLiane(t.info?.note.id); e.onpointerleave = e.onblur = () => viserLiane(null); return t;
     });
     recente = neuve; marquer();
     zoneNoms.hidden = etat.mode !== 'foret';
@@ -185,6 +187,11 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
 
   // ---------- Souris ----------
   let prise = null;
+  // Survoler une note ne laisse que ses lianes.
+  function viserLiane(id) {
+    const v = liane?.userData.rang.get(id) ?? -1; if (!liane || liane.material.uniforms.visee.value === v) return;
+    liane.material.uniforms.visee.value = v; marquer();
+  }
   // Le gland visé : celui dont le centre, à l'écran, est le plus près du curseur, dans son rayon.
   function viseGland(e) {
     let meilleur, mieux = 1; const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -204,7 +211,7 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
       const dx = e.clientX - prise.x, dy = e.clientY - prise.y;
       if (Math.hypot(dx, dy) > 5) prise.bouge = true;
       orbite.cap = prise.cap - dx * 0.006; orbite.site = borne(prise.site + dy * 0.004, -0.2, 1.1);
-    } else if (etat.mode === 'foret') toile.style.cursor = viseGland(e) ? 'pointer' : 'grab';
+    } else if (etat.mode === 'foret') { const id = viseGland(e); toile.style.cursor = id ? 'pointer' : 'grab'; viserLiane(id); }
   });
   toile.addEventListener('pointerup', (e) => { const p = prise; prise = null; if (p && !p.bouge && etat.mode === 'foret') { const id = viseGland(e); if (id) surChoix(id); } });
   toile.addEventListener('pointercancel', () => { prise = null; });
@@ -225,12 +232,13 @@ export function creerScene({ toile, zoneNoms, surDepart, surArrivee, surForet, s
     const calme = !etat.voyage && !prise && Math.abs(orbite.vDist - orbite.dist) < 0.01 && Math.abs(orbite.vCap - orbite.cap) < 0.001;
     const place = etat.mode === 'note' && largeur > 860 ? 215 : 0;
     const immobile = calme && Math.abs(souris.x - souris.sx) + Math.abs(souris.y - souris.sy) < 0.02 && Math.abs(decalage - place) < 1;
-    if (eco) { if (immobile && !sale) { avant = ms; return; } } // éco : au repos, rien n'est redessiné
+    if (eco) { if (immobile && !sale && pousse >= 1) { avant = ms; return; } } // éco : au repos, rien n'est redessiné
     else if (calme && brut < (immobile ? 0.026 : 0.0125)) return;
     avant = ms; const dt = Math.min(brut, 0.05);
     // Si la carte graphique ne suit pas, on baisse la finesse, jamais la fluidité.
     if ((etat.voyage || (eco && prise)) && brut > 0.02 && brut < 0.2) { if (++lent > Q.patience && ratio > Q.ratioMin) { ratio = Math.max(Q.ratioMin, ratio * Q.rampe); rendu.setPixelRatio(ratio); tailler(); lent = 0; } } else if (etat.voyage) lent = Math.max(0, lent - 0.5);
     repos += dt; partage.temps.value = repos;
+    if (pousse < 1 && !etat.voyage) { pousse = Math.min(1, pousse + dt / 1.4); if (liane) liane.material.uniforms.pousse.value = lisse(pousse); }
     if (Q.anime && !doux.matches) { ver.userData.animer(repos); vers.forEach((v, i) => v.visible && v.userData.animer(repos * 0.9 + i * 2.1)); for (const n of arbre.notes.values()) n.objet.rotation.z = Math.sin(repos * 1.1 + n.u * 9) * 0.035; }
     if (etat.voyage) (etat.voyage.sortie ? avancerSortie : avancerVoyage)(api.gel ? 0 : dt);
     else if (etat.mode === 'foret') {

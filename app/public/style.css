@@ -42,6 +42,14 @@ kbd { font: 600 12px "Segoe UI", sans-serif; opacity: .75; }
 #f-liens small { font-size: 13px; color: #6b3712; }
 #f-liens strong { font-size: 16px; }
 #f-liens span { font-size: 14px; line-height: 1.4; }
+#f-liens .lien { position: relative; display: grid; }
+#f-liens .lien > [data-vers] { padding-right: 40px; }
+#f-liens .couper { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; display: grid; place-content: center; font-size: 18px; line-height: 1; background: none; border: 0; border-radius: 8px; }
+#f-liens .couper:hover { transform: none; background: var(--encre); color: var(--papier); }
+#f-liens small::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 2px solid var(--encre); border-radius: 50%; background: #f2d27a; vertical-align: -1px; }
+#f-liens [data-type=enchainement] small::before { background: #d9482b; } #f-liens [data-type=defense] small::before { background: #3d86b8; } #f-liens [data-type=analogie] small::before { background: #9a68bd; }
+#f-correction { display: grid; margin: 0 0 10px; padding: 8px 13px; font-size: 15px; background: #ffe08a; border: 2px solid var(--encre); border-radius: 11px 9px 13px 8px; }
+#f-correction small { font-size: 13px; }
 #f-brut { margin-top: 16px; font-size: 14px; }
 #f-brut summary { cursor: pointer; font-weight: 600; }
 #f-brut p { margin: 6px 0 0; }
@@ -57,9 +65,9 @@ kbd { font: 600 12px "Segoe UI", sans-serif; opacity: .75; }
 #haut button { font-weight: 600; padding: 5px 15px; }
 #haut [aria-pressed=true] { background: var(--encre); color: var(--papier); }
 #troncs { display: flex; gap: 6px; }
-#sauvegarde { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 9px; background: rgb(251 236 200 / .8); }
-#sauvegarde:empty { display: none; }
-#sauvegarde.souci { background: #c9421f; color: #fff; }
+#sauvegarde, #rangeur { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 9px; background: rgb(251 236 200 / .8); }
+#sauvegarde:empty, #rangeur:empty { display: none; }
+#sauvegarde.souci, #rangeur.souci { background: #c9421f; color: #fff; }
 
 #barre { position: fixed; left: 50%; bottom: 26px; width: min(660px, calc(100vw - 32px)); transform: translateX(-50%); transition: transform .2s, opacity .2s; }
 #barre.loin { transform: translate(-50%, 90px); opacity: 0; pointer-events: none; }

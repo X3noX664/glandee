@@ -1,7 +1,7 @@
 // Construit l'arbre : tronc, branches (domaines), galeries creuses et ouvertures vers les glands.
 import * as THREE from '/vendor/three.module.js';
 import { Q } from './qualite.js';
-import { trousVides, ajouterTrou, matiereBois, matiereEcorce, matiereContour, matiereTranche, matiereRayon } from './matieres.js';
+import { trousVides, ajouterTrou, matiereBois, matiereEcorce, matiereContour, matiereTranche, matiereRayon, matiereLiane } from './matieres.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const mix = (a, b, t) => a + (b - a) * t;
@@ -104,7 +104,7 @@ export function construireArbre(foret) {
   const branches = [], notes = new Map(), rayonDeJour = matiereRayon();
   const lots = [];
   foret.domaines.forEach((d, i) => {
-    const siennes = foret.notes.filter((n) => n.domaine === d.id);
+    const siennes = attirer(foret.notes.filter((n) => n.domaine === d.id), foret.liens);
     for (let k = 0; k < siennes.length; k += PAR_BRANCHE) lots.push({ d, place: k === 0 ? i : null, notes: siennes.slice(k, k + PAR_BRANCHE) });
   });
   const prises = new Set(lots.filter((l) => l.place !== null).map((l) => l.place));
@@ -213,6 +213,49 @@ export function construireArbre(foret) {
   }
 
   return { groupe, tronc, entree, branches, notes, chemin, cheminEntree, tranche, gites };
+}
+
+// Les notes liées s'attirent : sur sa branche, une note vient se placer juste après celle à laquelle elle est reliée.
+function attirer(notes, liens) {
+  const ordre = [];
+  for (const n of notes) {
+    const amis = new Set(liens.flatMap((l) => (l.de === n.id ? [l.vers] : l.vers === n.id ? [l.de] : [])));
+    const i = ordre.findLastIndex((x) => amis.has(x.id));
+    if (i < 0) ordre.push(n); else ordre.splice(i + 1, 0, n);
+  }
+  return ordre;
+}
+
+// Une liane par lien, de gland à gland. Tout tient dans un seul maillage : un seul dessin, quel que soit le nombre.
+export const COULEURS_LIENS = { prerequis: '#f2d27a', enchainement: '#d9482b', defense: '#3d86b8', analogie: '#9a68bd' };
+export const TOUTES_LES_LIANES = 60;
+export function lianes(liens, notes, neuve) {
+  const rang = new Map([...notes.keys()].map((id, i) => [id, i])), utiles = liens.filter((l) => rang.has(l.de) && rang.has(l.vers));
+  if (!utiles.length) return null;
+  const pos = [], nor = [], infos = [], teinte = [], brin = [], idx = [], c = new THREE.Color(), [nl, nt] = Q.liane;
+  for (const l of utiles) {
+    const a = notes.get(l.de), b = notes.get(l.vers), base = pos.length / 3;
+    const A = a.gland.clone().add(V(0, 0.55, 0)), B = b.gland.clone().add(V(0, 0.55, 0)), d = A.distanceTo(B), M = A.clone().lerp(B, 0.5);
+    // Elle contourne le tronc et pend entre les deux, comme une vraie liane.
+    const r = Math.hypot(M.x, M.z), loin = Math.max(r, d > 4 ? 3.4 : r); if (r < 0.2) M.set(A.z, M.y, -A.x).setLength(loin).setY((A.y + B.y) / 2); else { M.x *= loin / r; M.z *= loin / r; }
+    M.y -= Math.min(1.5, 0.25 + d * 0.13);
+    const ligne = new THREE.CatmullRomCurve3([A, A.clone().lerp(M, 0.5).add(V(0, -d * 0.03, 0)), M, B.clone().lerp(M, 0.5).add(V(0, -d * 0.03, 0)), B]);
+    // Jamais droite : elle serpente, sauf à ses deux attaches.
+    const g0 = base * 0.37, serpente = ligne.getSpacedPoints(12).map((p, i) => { const e = 0.17 * Math.sin((i / 12) * Math.PI); return p.add(V(Math.sin(i * 1.9 + g0) * e, Math.cos(i * 2.3 + g0) * e, Math.sin(i * 1.4 + g0 * 2) * e)); });
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(serpente), nl, 0.05, nt);
+    c.setStyle(COULEURS_LIENS[l.type] ?? '#f2d27a', THREE.LinearSRGBColorSpace);
+    const recent = l.de === neuve || l.vers === neuve ? 1 : 0, sens = l.vers === neuve ? 0 : 1, uv = g.attributes.uv;
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < uv.count; i++) { infos.push(rang.get(l.de), rang.get(l.vers), recent, sens ? 1 - uv.getX(i) : uv.getX(i)); teinte.push(c.r, c.g, c.b); brin.push(uv.getY(i), uv.getX(i) * d); }
+    for (const i of g.index.array) idx.push(i + base);
+    g.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('infos', new THREE.Float32BufferAttribute(infos, 4)); g.setAttribute('teinte', new THREE.Float32BufferAttribute(teinte, 3)); g.setAttribute('brin', new THREE.Float32BufferAttribute(brin, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, matiereLiane(utiles.length <= TOUTES_LES_LIANES)); m.frustumCulled = false;
+  m.userData = { rang, neuves: utiles.some((l) => l.de === neuve || l.vers === neuve) };
+  return m;
 }
 
 // Où dorment les vers : au fond des galeries, avant la première ouverture. Le dernier prend le soleil sur l'écorce.

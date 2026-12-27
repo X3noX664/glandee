@@ -30,7 +30,7 @@ export const suivant = REGLAGES[(REGLAGES.indexOf(choix) + 1) % REGLAGES.length]
 export const Q = eco
   ? { eco: true, antialias: false, ratio: 1, ratioMin: 0.5, rampe: 0.8, patience: 6,
       maille: { ext: 0.22, int: 0.22, tour: 40 }, ciel: [16, 10], sol: 24, feuilles: 0.25, feuillesSol: 90, aniso: 1,
-      etiquettes: 12, anime: false, sortie: [6, 32], cone: 24, bout: [12, 8], tranche: [72, 6], larve: [14, 10], vers: 0, plaques: 0 }
+      etiquettes: 12, anime: false, sortie: [6, 32], cone: 24, bout: [12, 8], tranche: [72, 6], larve: [14, 10], vers: 0, plaques: 0, liane: [12, 4] }
   : { eco: false, antialias: true, ratio: 1.5, ratioMin: 0.7, rampe: 0.85, patience: 12,
       maille: { ext: 0.06, int: 0.045, tour: Infinity }, ciel: [48, 32], sol: 64, feuilles: 1, feuillesSol: 420, aniso: 8,
-      etiquettes: 40, anime: true, sortie: [26, 48], cone: 28, bout: [24, 16], tranche: [260, 44], larve: [28, 20], vers: 5, plaques: 26 };
+      etiquettes: 40, anime: true, sortie: [26, 48], cone: 28, bout: [24, 16], tranche: [260, 44], larve: [28, 20], vers: 5, plaques: 26, liane: [28, 7] };

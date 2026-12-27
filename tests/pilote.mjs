@@ -11,7 +11,7 @@ const ICI = 'D:/glandee/tests', PORT = 9377;
 // Données d'essai dans un dossier temporaire : tes vraies notes ne sont jamais touchées.
 const SITE = 'http://127.0.0.1:4399/';
 const essai = await mkdtemp(path.join(os.tmpdir(), 'glandee-ui-'));
-let serveur; const demarrerServeur = async () => { serveur = spawn('node', ['D:/glandee/app/serveur.mjs'], { env: { ...process.env, GLANDEE_PORT: '4399', GLANDEE_RACINE: essai }, stdio: 'inherit' }); for (let i = 0; i < 50; i++) { try { await fetch(SITE + 'sante'); return; } catch { await new Promise((r) => setTimeout(r, 80)); } } };
+let serveur; const demarrerServeur = async () => { serveur = spawn('node', ['D:/glandee/app/serveur.mjs'], { env: { ...process.env, GLANDEE_PORT: '4399', GLANDEE_RACINE: essai, GLANDEE_RANGEUR: process.argv.includes('--ia') ? 'oui' : 'non' }, stdio: 'inherit' }); for (let i = 0; i < 50; i++) { try { await fetch(SITE + 'sante'); return; } catch { await new Promise((r) => setTimeout(r, 80)); } } };
 await demarrerServeur();
 const visible = process.argv.includes('--fenetre');
 // --requete=q=eco&stress=1000 : paramètres de l'adresse. --logiciel : carte graphique simulée par le processeur (pire cas).
