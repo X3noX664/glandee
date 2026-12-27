@@ -33,7 +33,7 @@ Une idée distincte = une note. Une phrase dictée donne presque toujours UNE no
   force : 5 évident et utile, 4 solide, 3 discutable, 1 à 2 vague. Partager un mot, un thème général ou un sujet ne fait pas un lien.
   raison : une phrase qui dit ce qui passe concrètement de l'une à l'autre. Chaque raison est différente.
   6 au maximum par note. Aucun lien vaut mieux qu'un lien forcé. Entre deux notes de ta réponse, utilise "#1", "#2"... dans l'ordre de la liste.
-- Si <session> est présent, il te parle pendant qu'il travaille : les phrases précédentes servent à comprendre « ça » ou « il ». "rien" vaut true, avec "notes" vide, si la phrase n'apprend rien (bavardage, juron, « attends », conversation, bruit). Le mot d'appel « Hermès » peut rester en tête, parfois abîmé (« Y'a un mess », « Dernès ») : ignore-le. Sans <session>, rien vaut toujours false.
+- Si <session> est présent, il te parle pendant qu'il travaille : les phrases précédentes servent à comprendre « ça » ou « il ». "rien" vaut true, avec "notes" vide, si la phrase n'apprend rien (bavardage, juron, « attends », conversation, bruit). Le mot d'appel « Hermès hacking » peut rester en tête, parfois abîmé (« Damès hacking », « Hermès à qui ») : ignore-le. Sans <session>, rien vaut toujours false.
 - Si <echo> est présent, c'est ce que l'application disait à voix haute au même moment : le micro a pu le capter dans la phrase. Retire-le, et réponds rien=true s'il ne reste rien d'autre.
 - Si <doute> est présent et que la phrase y répond, mets fusion sur l'id du doute, "reponse_doute": true, et remplis la note avec la version enfin claire.`;
 

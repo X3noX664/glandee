@@ -1,5 +1,5 @@
 # L'oreille de Glandée : écoute sur ce PC, avec le moteur de Hermes (faster-whisper).
-# Deux modes. "cle" : le mot « Hermès » est-il au début ? (petit modèle, son jamais écrit sur le disque)
+# Deux modes. "cle" : les mots « Hermès hacking » sont-ils au début ? (petit modèle, son jamais écrit sur le disque)
 #             "phrase" : transcrire une phrase de session (modèle plus précis).
 # Une ligne JSON reçue = une ligne JSON rendue. S'arrête quand Glandée s'arrête.
 import base64
@@ -24,8 +24,9 @@ def dire(d):
 
 # Ce que Whisper invente quand il n'y a que du bruit.
 FANTOMES = re.compile(r"^\W*(sous-titr\w*.*|.*amara\.org.*|merci d.avoir regard\w*.*|abonne[zr]\W?.*|\W*)$", re.I)
-# « Hermès » en tête de phrase, avec les déformations vues en test (« Dermès », « L'hérémès »).
-CLE = re.compile(r"^(?:(?:he|hey|eh|et|ok|okay|dis|allo) )*(?:[dl] ?)?h?er+e?mes+e?s?\b ?(.*)$")
+# « Hermès hacking » en tête de phrase, avec les déformations de l'accent (« Damès hacking », « Hermès à king »).
+# « Hermès » sans « hacking » ne déclenche rien.
+CLE = re.compile(r"^(?:(?:he|hey|eh|et|ok|okay|dis|allo) )*(?:[dl] ?)?h?[ae]r*e?mes+e?s? (?:h?a[ck]+h?ing?s?|h?a k+ing?s?)\b ?(.*)$")
 
 
 def plat(s):
@@ -58,10 +59,10 @@ def cle(d):
     debut = max(0, voix[0]["start"] - 3200)
     morceaux, _ = modele("base", 2).transcribe(
         son[debut:debut + 48000], language="fr", beam_size=1, temperature=0, without_timestamps=True, max_new_tokens=24,
-        condition_on_previous_text=False, initial_prompt="Hermès, note ça.", chunk_length=4)
+        condition_on_previous_text=False, initial_prompt="Hermès hacking, note ça.", chunk_length=4)
     m = CLE.match(plat(" ".join(x.text for x in morceaux)))
-    # « Hermès » tout court dure moins de 1,6 s. Au-delà, il y a une phrase derrière.
-    return {"reveil": bool(m), "seul": bool(m) and (voix[-1]["end"] - voix[0]["start"]) < 25600}
+    # Rien derrière et son court : tu as seulement appelé. Sinon, il y a une phrase à noter.
+    return {"reveil": bool(m), "seul": bool(m) and not m.group(1) and (voix[-1]["end"] - voix[0]["start"]) < 38400}
 
 
 def phrase(d):

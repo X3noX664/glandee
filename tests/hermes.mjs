@@ -1,4 +1,4 @@
-// « Hermès » de bout en bout, sans un seul clic : node pilote.mjs hermes.mjs --ia --micro=D:/glandee/tests/captures/hermes.wav
+// « Hermès hacking » de bout en bout, sans un seul clic : node pilote.mjs hermes.mjs --ia --micro=D:/glandee/tests/captures/hermes.wav
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 export default async ({ ouvrir, essai, js, photo, jusqua, pause }) => {
@@ -14,9 +14,9 @@ export default async ({ ouvrir, essai, js, photo, jusqua, pause }) => {
     if (bilans && actif && voix.at(-1) && voix.length > 5) break; await pause(200);
   }
   const f = JSON.parse(await js('JSON.stringify(cerveau.foret.notes)')), d = await disque(); for (const n of f) console.log('  NOTE', n.titre, '|', n.quoi, '| origine :', n.origine);
-  ok('micro ouvert sans clic, rien écrit avant « Hermès »', avant !== null && !/\.wav|Durand/.test(avant));
-  ok('ni Durand ni ta mère nulle part', !/Durand|mère/i.test(d)); ok('« Hermès » seul : « Je t écoute »', voix.includes("Je t'écoute."));
+  ok('micro ouvert sans clic, rien écrit avant « Hermès hacking »', avant !== null && !/\.wav|Durand/.test(avant));
+  ok('« Hermès » sans « hacking » ignoré', !/mails/i.test(d)); ok('ni Durand ni ta mère nulle part', !/Durand|mère/i.test(d)); ok('« Hermès hacking » seul : « Je t écoute »', voix.includes("Je t'écoute."));
   ok('« OK, c est noté » après Nmap', voix.some((v) => v.startsWith("OK, c'est noté"))); ok('le port 21 est corrigé à voix haute', voix.some((v) => /noté, mais corrigé.*22/.test(v)));
   ok('« attends » ne déclenche aucune confirmation', voix.filter((v) => /noté/.test(v)).length === 3, `${voix.filter((v) => /noté/.test(v)).length} confirmations`);
-  ok('« Hermès, Gobuster... » en une seule phrase', f.some((n) => /gobuster/i.test(n.titre + n.quoi))); ok('un seul bilan', bilans === 1);
+  ok('« Hermès hacking, Gobuster... » en une seule phrase', f.some((n) => /gobuster/i.test(n.titre + n.quoi))); ok('un seul bilan', bilans === 1);
 };

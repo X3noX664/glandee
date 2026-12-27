@@ -56,14 +56,14 @@ test('une phrase personnelle ne fusionne pas dans une note publiée', async () =
   await session.entendu('a'); await new Promise((r) => setTimeout(r, 100)); await session.entendu('b'); await new Promise((r) => setTimeout(r, 100));
   assert.equal(coffre.foret().notes.find((n) => n.id === 'client').tronc, 'perso'); assert.ok(!(await readFile(path.join(d, 'notes/tryhackme/nmap.md'), 'utf8')).includes('Durand'));
 });
-test('avant « Hermès » : rien sur le disque, rien à l IA, rien de noté', async () => {
+test('avant « Hermès hacking » : rien sur le disque, rien à l IA, rien de noté', async () => {
   const d = await neuf(), { coffre, session, questions } = await monter(d, ['secret'], () => ({ notes: [N('X')] }), { cles: [{ reveil: false }, { reveil: false }] });
   for (let i = 0; i < 2; i++) assert.equal((await session.veille(son)).reveil, false); await new Promise((r) => setTimeout(r, 60));
   assert.equal(coffre.foret().notes.length, 0); assert.equal(questions.length, 0); assert.equal(session.publique().active, false); await assert.rejects(readdir(path.join(d, 'prive/session-audio')));
 });
-test('« Hermès » seul ouvre ; « Hermès, ... » ouvre et note', async () => {
+test('« Hermès hacking » seul ouvre ; « Hermès hacking, ... » ouvre et note', async () => {
   const a = await monter(await neuf(), [], () => ({ notes: [N('X')] }), { cles: [{ reveil: true, seul: true }] }); assert.deepEqual(await a.session.veille(son), { reveil: true, seul: true }); assert.equal(a.session.publique().active, true); assert.equal(a.coffre.foret().notes.length, 0);
-  const b = await monter(await neuf(), ['Hermès, nmap scanne'], () => ({ notes: [N('Nmap')] }), { cles: [{ reveil: true, seul: false }] }); await b.session.veille(son); await new Promise((r) => setTimeout(r, 120)); assert.equal(b.coffre.foret().notes[0].origine, 'nmap scanne');
+  const b = await monter(await neuf(), ['Hermès hacking, nmap scanne'], () => ({ notes: [N('Nmap')] }), { cles: [{ reveil: true, seul: false }] }); await b.session.veille(son); await new Promise((r) => setTimeout(r, 120)); assert.equal(b.coffre.foret().notes[0].origine, 'nmap scanne');
 });
 test('après « fin de session », une phrase en file n est ni notée ni rouvrante', async () => {
   const { coffre, session } = await monter(await neuf(), ['fin de session', 'chose privée'], () => ({ notes: [N('X')] })); await session.debut(); await session.audio(son); await session.audio(son);
@@ -73,7 +73,7 @@ test('session oubliée : elle se ferme seule', async () => {
   const { session, vus } = await monter(await neuf(), [], () => ({}), { inactivite: 40 }); await session.debut(); await new Promise((r) => setTimeout(r, 200)); assert.equal(session.publique().active, false); assert.ok(vus.some(([t, x]) => t === 'fin-demandee' && x.seule));
 });
 test('le mot d appel et l écho de la confirmation sont retirés, pas le reste', () => {
-  for (const [a, x] of [['Hermès, SSH écoute', 'SSH écoute'], ['Ok Hermès. note ça', 'note ça'], ["OK, c'est noté. Nmap scanne", 'Nmap scanne'], ["OK, c'est noté.", ''], ['Hermès !', ''], ["L'hérémès, bonjour", 'bonjour'], ['Les termes du contrat', 'Les termes du contrat'], ['Ok donc SSH', 'Ok donc SSH'], ['Dermatologie', 'Dermatologie']]) assert.equal(nettoyer(a), x, a);
+  for (const [a, x] of [['Hermès hacking, SSH écoute', 'SSH écoute'], ['Ok Hermès hacking. note ça', 'note ça'], ["D'amès hacking, bonjour", 'bonjour'], ['Hermès à king, bonjour', 'bonjour'], ['Hermès hacking !', ''], ["OK, c'est noté. Nmap scanne", 'Nmap scanne'], ["OK, c'est noté.", ''], ['Hermès a envoyé un message', 'Hermès a envoyé un message'], ['Le hacking éthique', 'Le hacking éthique'], ['Les termes du contrat', 'Les termes du contrat'], ['Ok donc SSH', 'Ok donc SSH']]) assert.equal(nettoyer(a), x, a);
 });
 test('elle ne note jamais sa propre voix, et garde ta phrase dite en même temps', async () => {
   assert.equal(estEcho('SSH écoute sur le port 22', "C'est noté, mais corrigé. SSH écoute sur le port 22. Le port 21 est celui du FTP."), true); assert.equal(estEcho('Hydra casse les mots de passe', "OK, c'est noté."), false);

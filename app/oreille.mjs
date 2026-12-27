@@ -48,7 +48,7 @@ export function creerOreille({ modeles = path.join(ICI, '..', 'modeles') } = {})
   }
   const transcrire = async (fichier, vocabulaire) => (await demander({ mode: 'phrase', fichier, vocabulaire })).texte;
   const charger = (quoi) => demander({ mode: 'charger', quoi });
-  // Le son d'avant « Hermès » passe de mémoire à mémoire : il ne touche jamais le disque.
+  // Le son d'avant « Hermès hacking » passe de mémoire à mémoire : il ne touche jamais le disque.
   const cle = (pcm) => demander({ mode: 'cle', pcm: pcm.toString('base64') });
   const alleger = async () => { if (ouvrier) await demander({ mode: 'alleger' }); };
   const dormir = async () => { const o = ouvrier; ouvrier = null; (await o?.catch(() => null))?.p.stdin.end(); };

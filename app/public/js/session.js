@@ -1,4 +1,4 @@
-// « Hermès » ouvre l'écoute, chaque note est confirmée à voix haute, « fin de session » affiche le bilan.
+// « Hermès hacking » ouvre l'écoute, chaque note est confirmée à voix haute, « fin de session » affiche le bilan.
 const $ = (s) => document.querySelector(s);
 
 function voixFrancaise() {
@@ -57,9 +57,9 @@ export function creerSession({ appel, dire, elt, aller }) {
     return micro;
   }
   function fermerMicro() { micro?.flux.getTracks().forEach((t) => { t.onended = null; t.stop(); }); micro?.ctx.close(); micro = null; tuParles = false; }
-  const raconter = (e) => dire(e.name === 'NotAllowedError' ? "Edge n'a pas le droit d'utiliser le micro. Autorise-le, puis clique sur « Hermès »." : e.name === 'NotFoundError' ? 'Aucun micro trouvé.' : e.message, null, 12000);
+  const raconter = (e) => dire(e.name === 'NotAllowedError' ? "Edge n'a pas le droit d'utiliser le micro. Autorise-le, puis clique sur « Hermès hacking »." : e.name === 'NotFoundError' ? 'Aucun micro trouvé.' : e.message, null, 12000);
 
-  // Une phrase ne se perd pas si le serveur tousse : on réessaie, dans l'ordre. Hors session, elle ne sert qu'à chercher « Hermès ».
+  // Une phrase ne se perd pas si le serveur tousse : on réessaie, dans l'ordre. Hors session, elle ne sert qu'à chercher « Hermès hacking ».
   let file = Promise.resolve();
   const poster = (ou, pcm, echo = '') => fetch(ou, { method: 'POST', headers: { 'Content-Type': 'audio/pcm', 'X-Glandee': '1', ...(echo ? { 'X-Echo': encodeURIComponent(echo) } : {}) }, body: pcm });
   function envoyer(pcm, echo) {
@@ -81,7 +81,7 @@ export function creerSession({ appel, dire, elt, aller }) {
   async function veiller(oui, { discret = false } = {}) {
     veille = oui; garder.ecrire(oui);
     if (!oui) { if (!etat.active) fermerMicro(); return montrer(etat); }
-    try { await ouvrirMicro(); montrer(etat); const r = await poster('/api/veille/son', new ArrayBuffer(0)); if (!r.ok) throw new Error((await r.json()).erreur); if (!discret) dire('Dis « Hermès » pour commencer. Avant ça, rien n\'est enregistré.'); } catch (e) { fermerMicro(); montrer(etat); raconter(e); }
+    try { await ouvrirMicro(); montrer(etat); const r = await poster('/api/veille/son', new ArrayBuffer(0)); if (!r.ok) throw new Error((await r.json()).erreur); if (!discret) dire('Dis « Hermès hacking » pour commencer. Avant ça, rien n\'est enregistré.'); } catch (e) { fermerMicro(); montrer(etat); raconter(e); }
   }
   async function demarrer() {
     bouton.disabled = true;
@@ -100,11 +100,11 @@ export function creerSession({ appel, dire, elt, aller }) {
     detail.setAttribute('aria-pressed', String(!e.active && veille && Boolean(micro)));
     const ecrire = () => {
       const m = Math.floor((Date.now() - Date.parse(e.debut)) / 60000);
-      $('#session-texte').textContent = e.active ? (!micro ? 'Micro coupé, clique pour reprendre' : `${m || 0} min · ${e.notes ?? 0} note${e.notes > 1 ? 's' : ''}${e.attente ? ` · ${e.attente} à écouter` : ''}`) : veille && micro ? 'Dis « Hermès »' : '« Hermès » coupé';
+      $('#session-texte').textContent = e.active ? (!micro ? 'Micro coupé, clique pour reprendre' : `${m || 0} min · ${e.notes ?? 0} note${e.notes > 1 ? 's' : ''}${e.attente ? ` · ${e.attente} à écouter` : ''}`) : veille && micro ? 'Dis « Hermès hacking »' : '« Hermès hacking » coupé';
     };
     ecrire(); if (e.active) minuteur = setInterval(ecrire, 15000);
     detail.classList.toggle('souci', Boolean(e.active && (e.erreur || !micro)));
-    detail.title = e.active ? e.erreur || (micro ? `Micro : ${micro.nom}${e.entendu ? `\nDernière phrase : ${e.entendu}` : ''}` : '') : veille && micro ? `Micro : ${micro.nom}\nJe cherche seulement le mot « Hermès ». Rien n'est enregistré ni envoyé avant.\nClique pour couper le micro.` : 'Clique pour que je réagisse au mot « Hermès ».';
+    detail.title = e.active ? e.erreur || (micro ? `Micro : ${micro.nom}${e.entendu ? `\nDernière phrase : ${e.entendu}` : ''}` : '') : veille && micro ? `Micro : ${micro.nom}\nJe cherche seulement les mots « Hermès hacking ». Rien n'est enregistré ni envoyé avant.\nClique pour couper le micro.` : 'Clique pour que je réagisse aux mots « Hermès hacking ».';
   }
   bouton.onclick = () => (etat.active ? arreter() : demarrer());
   detail.onclick = () => { if (etat.active) { if (!micro) demarrer(); } else veiller(!(veille && micro)); };

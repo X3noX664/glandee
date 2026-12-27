@@ -1,4 +1,4 @@
-// Une session : « Hermès » l'ouvre, tu parles, Glandée note et le confirme. « Fin de session » la ferme.
+// Une session : « Hermès hacking » l'ouvre, tu parles, Glandée note et le confirme. « Fin de session » la ferme.
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { lireReponse } from './rangeur.mjs';
@@ -25,7 +25,7 @@ export function comprendre(texte) {
   return { type: 'note' };
 }
 // Le mot d'appel, et l'écho de sa propre confirmation, ne font pas partie de ta phrase.
-export const nettoyer = (t) => t.replace(/^\W*(?:ok(?:ay)?\W+c['’ ]est not[ée]e?s?(?!\p{L})\W*)+/iu, '').replace(/^\W*(?:(?:hey|hé|eh|ok|okay|dis)\W+)*(?:[dl]['’ ]?)?h?[eé]r+[eèé]?m[eèé]s+e?\b[\s,.!?:;…]*/i, '').trim();
+export const nettoyer = (t) => t.replace(/^\W*(?:ok(?:ay)?\W+c['’ ]est not[ée]e?s?(?!\p{L})\W*)+/iu, '').replace(/^\W*(?:(?:hey|hé|eh|et|ok|okay|dis)\W+)*(?:[dl]['’ ]?)?h?[aeé]r*[eèé]?m[eèé]s+e?\W+(?:h?a[ck]+h?ing?s?|h?[aà] k+ing?s?)\b[\s,.!?:;…]*/i, '').trim();
 
 // Sa propre voix, captée par le micro si tu n'as pas de casque. Vrai si la phrase n'est QUE de l'écho.
 export function estEcho(texte, dite) {
@@ -57,31 +57,31 @@ export function creerSession({ coffre, rangeur, oreille, demander, diffuser, sur
     montrer(); return publique();
   }
 
-  // En veille : le son reste en mémoire, on y cherche seulement « Hermès ». Rien n'est écrit ni envoyé.
+  // En veille : le son reste en mémoire, on y cherche seulement « Hermès hacking ». Rien n'est écrit ni envoyé.
   async function veille(pcm, echo = '') {
     if (s && !s.fin) return audio(pcm, echo);
     if (!pcm.length) { await oreille.charger('cle'); return { pret: true }; }
     const r = await oreille.cle(pcm); if (!r.reveil) return { reveil: false };
     if (s?.fin && !s.bilan) return { reveil: false, occupe: true };
-    await debut(); if (!r.seul) await audio(pcm, echo);
+    await debut(); if (!r.seul) await audio(pcm, echo, true);
     return { reveil: true, seul: r.seul };
   }
   // Oubliée ouverte ? Au bout de 30 minutes sans rien entendre, la session se ferme seule.
   setInterval(() => { if (s && !s.fin && !attente && Date.now() - s.vu > inactivite) { diffuser('fin-demandee', { seule: true }); fin(); } }, Math.min(60000, inactivite)).unref();
 
   // Le son est d'abord écrit sur le disque, et effacé seulement une fois transformé en note.
-  async function audio(pcm, echo = '') {
+  async function audio(pcm, echo = '', appel = false) {
     if (!s || s.fin) throw Object.assign(new Error('Aucune session en cours.'), { code: 409 });
     await mkdir(DOSSIER, { recursive: true });
     const f = path.join(DOSSIER, `${Date.now()}-${String(++n).padStart(4, '0')}.wav`); await writeFile(f, wav(pcm));
-    ecouter(f, echo); return { ok: true };
+    ecouter(f, echo, appel); return { ok: true };
   }
-  function ecouter(f, echo = '') {
+  function ecouter(f, echo = '', appel = false) {
     attente++; montrer();
     file = file.then(async () => {
       const recents = coffre.foret().notes.slice(-12).map((x) => x.titre).join(', ');
       for (let essai = 1; ; essai++) {
-        try { const t = await oreille.transcrire(f, `${recents ? recents.slice(0, 260) + '. ' : ''}${VOCABULAIRE}`); if (s) s.erreur = null; if (t) await entendu(t, echo); await rm(f, { force: true }); break; } catch (e) {
+        try { const t = await oreille.transcrire(f, `${appel ? 'Hermès hacking, note ça. ' : ''}${recents ? recents.slice(0, 260) + '. ' : ''}${VOCABULAIRE}`); if (s) s.erreur = null; if (t) await entendu(t, echo); await rm(f, { force: true }); break; } catch (e) {
           if (s) s.erreur = e.message;
           if (essai >= 2) break; // le fichier reste : repris au prochain démarrage
         }
