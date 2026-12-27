@@ -1,0 +1,8 @@
+[
+  {
+    "de": "materiel-d-un-ordinateur",
+    "vers": "systeme-d-exploitation",
+    "type": "prerequis",
+    "raison": "Pour définir un système d'exploitation, il faut d'abord connaître le matériel de l'ordinateur qu'il fait fonctionner."
+  }
+]
