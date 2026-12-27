@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glandée</title>
+  <link rel="icon" href="/gland.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/demarrage.js"></script>
+</head>
+<body>
+  <canvas id="scene" aria-label="Arbre en 3D"></canvas>
+  <nav id="noms" aria-label="Notes de l'arbre" hidden></nav>
+  <main id="liste" hidden><h1>Toutes tes notes</h1><div id="liste-notes"></div></main>
+  <header id="haut">
+    <button id="vers-liste" type="button" aria-pressed="false">Liste</button>
+    <div id="troncs" role="group" aria-label="Sujets" hidden></div>
+    <button id="qualite" type="button">Qualité</button>
+    <span id="sauvegarde"></span>
+  </header>
+  <div id="vide" hidden><strong>Ton arbre attend son premier gland.</strong><span>Écris une phrase en bas, puis Entrée. <a href="/?exemple">Voir un arbre d'exemple</a></span></div>
+  <div id="trajet" role="status" hidden><span id="trajet-de"></span><i aria-hidden="true"></i><small id="trajet-type"></small><i aria-hidden="true"></i><span id="trajet-vers"></span></div>
+  <aside id="fiche" aria-labelledby="f-titre" inert>
+    <button id="retour" type="button">Revoir l'arbre <kbd>Échap</kbd></button>
+    <p id="f-lieu"></p>
+    <h1 id="f-titre" tabindex="-1"></h1>
+    <p id="f-stade"></p>
+    <p id="f-quoi"></p>
+    <p id="f-desc"></p>
+    <div id="f-commande" hidden><code id="f-cmd"></code><button id="f-copier" type="button">Copier</button></div>
+    <div id="f-ou"><h2>Où ça mène</h2><div id="f-liens"></div></div>
+    <p id="f-tags"></p>
+    <details id="f-brut"><summary>Ce que tu avais dit</summary><p id="f-origine"></p></details>
+    <button id="f-jeter" type="button">Mettre à la corbeille</button>
+  </aside>
+  <div id="message" role="status" hidden></div>
+  <div id="barre">
+    <ul id="propositions" role="listbox" aria-label="Résultats" hidden></ul>
+    <input id="champ" type="text" maxlength="8000" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="propositions" aria-label="Chercher une note ou en écrire une">
+  </div>
+  <p id="attente">La sève monte…</p>
+</body>
+</html>

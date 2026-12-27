@@ -1,0 +1,7 @@
+# Jamais publié : sujets privés, phrases brutes, corbeille, profil de la fenêtre
+prive/
+fenetre/
+node_modules/
+tests/captures/
+tests/profil-edge*/
+*.tmp

@@ -1,0 +1,95 @@
+:root { --encre: #241006; --papier: #fbecc8; --bois: #8a4a1e; --main: "Segoe Print", "Ink Free", cursive; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #6b7a35; color: var(--encre); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#scene:active { cursor: grabbing; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid #1c5fb0; outline-offset: 2px; }
+
+#noms { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#noms > * { position: absolute; left: 0; top: 0; white-space: nowrap; }
+#noms .domaine { font: 700 19px/1.2 var(--main); padding: 3px 14px; background: var(--dom); border: 2.5px solid var(--encre); border-radius: 14px 9px 16px 8px; }
+#noms .note { pointer-events: auto; font-size: 14px; font-weight: 600; padding: 2px 10px; background: var(--papier); border: 2px solid var(--encre); border-radius: 9px 12px 8px 13px; }
+#noms .note:hover { background: #fff; }
+
+#trajet { position: fixed; left: 50%; transform: translateX(-50%); margin: 0; padding: 7px 18px; background: var(--papier); border: 2.5px solid var(--encre); border-radius: 15px 10px 17px 9px; }
+#trajet { top: 22px; display: flex; gap: 10px; align-items: center; font: 700 16px/1.4 var(--main); white-space: nowrap; }
+#trajet i { width: 24px; height: 3px; background: var(--bois); border-radius: 2px; }
+#trajet small { font: 600 13px "Segoe UI", sans-serif; }
+#trajet small:empty, #trajet small:empty + i { display: none; }
+
+#qualite { position: fixed; left: 16px; bottom: 16px; padding: 3px 11px; font-size: 13px; background: var(--papier); border: 2px solid var(--encre); border-radius: 9px 12px 8px 12px; }
+#qualite:hover { background: #fff6dd; }
+
+#fiche { position: fixed; top: 24px; right: 24px; width: 408px; max-height: calc(100vh - 48px); overflow-wrap: anywhere; overflow-y: auto; padding: 18px 22px 20px;
+  background: var(--papier); border: 3px solid var(--encre); border-radius: 22px 15px 25px 13px; box-shadow: inset 0 9px 0 var(--dom), 7px 8px 0 rgb(36 16 6 / .32);
+  transform: translateX(calc(100% + 40px)); visibility: hidden; transition: transform .22s cubic-bezier(.2,.9,.3,1), visibility 0s .22s; }
+#fiche.ouverte { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.2,.9,.3,1); }
+#retour { margin-top: 6px; padding: 3px 11px; font-size: 14px; background: none; border: 2px solid var(--encre); border-radius: 9px 12px 8px 12px; }
+#retour:hover { background: #fff6dd; }
+kbd { font: 600 12px "Segoe UI", sans-serif; opacity: .75; }
+#f-lieu { margin: 14px 0 0; font-size: 14px; font-weight: 600; }
+#f-stade { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #6b3712; }
+#fiche h1 { margin: 0 0 6px; font: 700 27px/1.25 var(--main); outline: none; text-wrap: balance; }
+#fiche h2 { margin: 18px 0 8px; font: 700 17px/1.3 var(--main); }
+#f-quoi { margin: 0 0 8px; font-weight: 600; }
+#f-desc { margin: 0; white-space: pre-line; }
+#f-cmd { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding: 9px 13px; font: 15px/1.4 Consolas, monospace; color: #ffe9b8; background: #2c1509; border-radius: 9px; user-select: all; overflow-x: auto; }
+#f-liens { display: grid; gap: 9px; }
+#f-liens button { display: grid; text-align: left; padding: 8px 13px 10px; background: #fff7e0; border: 2px solid var(--encre); border-left: 11px solid var(--dom); border-radius: 11px 9px 13px 8px; transition: transform .12s; }
+#f-liens button:hover { transform: translateX(-4px); background: #fff; }
+#f-liens small { font-size: 13px; color: #6b3712; }
+#f-liens strong { font-size: 16px; }
+#f-liens span { font-size: 14px; line-height: 1.4; }
+#f-brut { margin-top: 16px; font-size: 14px; }
+#f-brut summary { cursor: pointer; font-weight: 600; }
+#f-brut p { margin: 6px 0 0; }
+
+#attente { position: fixed; inset: 0; margin: 0; display: grid; place-content: center; text-align: center; font: 700 24px var(--main); color: var(--papier); background: #3b1c0c; }
+#f-commande { display: flex; gap: 8px; align-items: stretch; margin-top: 12px; }
+#f-copier, #f-jeter, #message button, #haut button { padding: 3px 11px; font-size: 14px; background: var(--papier); border: 2px solid var(--encre); border-radius: 9px 12px 8px 12px; }
+#f-copier:hover, #f-jeter:hover, #haut button:hover { background: #fff; }
+#f-tags { margin: 14px 0 0; font-size: 14px; color: #6b3712; }
+#f-jeter { margin-top: 18px; }
+
+#haut { position: fixed; top: 18px; left: 20px; display: flex; gap: 12px; align-items: center; }
+#haut button { font-weight: 600; padding: 5px 15px; }
+#haut [aria-pressed=true] { background: var(--encre); color: var(--papier); }
+#troncs { display: flex; gap: 6px; }
+#sauvegarde { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 9px; background: rgb(251 236 200 / .8); }
+#sauvegarde:empty { display: none; }
+#sauvegarde.souci { background: #c9421f; color: #fff; }
+
+#barre { position: fixed; left: 50%; bottom: 26px; width: min(660px, calc(100vw - 32px)); transform: translateX(-50%); transition: transform .2s, opacity .2s; }
+#barre.loin { transform: translate(-50%, 90px); opacity: 0; pointer-events: none; }
+#champ { width: 100%; padding: 13px 20px; font: 18px/1.4 "Segoe UI", sans-serif; color: var(--encre); background: var(--papier); border: 3px solid var(--encre); border-radius: 19px 13px 21px 12px; box-shadow: 5px 6px 0 rgb(36 16 6 / .32); }
+#champ::placeholder { color: #7a5233; opacity: 1; }
+#champ:focus { outline: 3px solid #1c5fb0; outline-offset: 1px; background: #fff7e0; }
+#propositions { list-style: none; margin: 0 0 9px; padding: 6px; background: var(--papier); border: 3px solid var(--encre); border-radius: 17px 12px 19px 11px; box-shadow: 5px 6px 0 rgb(36 16 6 / .32); }
+#propositions li { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 7px 13px; border-left: 9px solid var(--dom, var(--bois)); border-radius: 8px; cursor: pointer; }
+#propositions li + li { margin-top: 3px; }
+#propositions strong { flex: none; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#propositions small { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#propositions [aria-selected=true] { background: var(--encre); color: var(--papier); }
+body:has(#fiche.ouverte) #barre { left: calc((100vw - 440px) / 2); width: min(660px, calc(100vw - 500px)); }
+
+#vide { position: fixed; left: 50%; bottom: 106px; transform: translateX(-50%); display: grid; text-align: center; padding: 11px 22px; background: var(--papier); border: 2.5px solid var(--encre); border-radius: 15px 10px 17px 9px; }
+#vide strong { font: 700 20px/1.4 var(--main); }
+#vide a { color: inherit; }
+#message { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 3; display: flex; gap: 14px; align-items: center; max-width: calc(100vw - 32px); padding: 9px 18px; font-weight: 600; color: var(--papier); background: var(--encre); border-radius: 13px 9px 15px 8px; }
+#message button { color: var(--encre); }
+#noms .neuve { background: #ffd95e; animation: pousse .5s cubic-bezier(.2,1.5,.4,1); }
+@keyframes pousse { from { scale: .2; } }
+
+#liste { position: fixed; inset: 0; overflow-y: auto; padding: 74px max(24px, calc((100vw - 1180px) / 2)) 130px; background: #ead6a6; }
+#liste h1 { margin: 0 0 12px; font: 700 30px/1.2 var(--main); }
+#liste-notes { columns: 340px; column-gap: 26px; }
+#liste section { break-inside: avoid-column; margin-bottom: 22px; }
+#liste h2 { display: inline-block; margin: 0 0 8px; padding: 2px 13px; font: 700 17px/1.4 var(--main); background: var(--dom); border: 2.5px solid var(--encre); border-radius: 13px 9px 15px 8px; }
+#liste section button { display: grid; width: 100%; margin-bottom: 6px; padding: 7px 13px; text-align: left; background: var(--papier); border: 2px solid var(--encre); border-radius: 10px 8px 12px 7px; }
+#liste section button:hover { background: #fff; }
+#liste section span { font-size: 14px; }
+body:has(#fiche.ouverte) #liste { padding-right: 460px; }
+@media (max-width: 860px) { #fiche { inset: auto 10px 10px; width: auto; max-height: 56vh; z-index: 2; transform: translateY(calc(100% + 40px)); } body:has(#fiche.ouverte) #barre { left: 50%; width: calc(100vw - 32px); } body:has(#fiche.ouverte) #liste { padding-right: 24px; } }
+@media (prefers-reduced-motion: reduce) { #fiche, #fiche.ouverte, #f-liens button, #barre { transition: none; } #noms .neuve { animation: none; } }
