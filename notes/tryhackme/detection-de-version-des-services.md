@@ -5,7 +5,7 @@ domaine2: "reseau"
 stade: 3
 tags: ["détection de version","reconnaissance","services","Metasploit","nmap","-sV"]
 cree: "2026-12-27T22:06:41.918Z"
-modifie: "2026-12-27T22:08:17.000Z"
+modifie: "2026-12-27T22:11:13.862Z"
 ---
 
 # Détection de version des services
@@ -17,3 +17,4 @@ nmap -sV
 ```
 
 Il se demande si cette détection est utile avant de lancer Metasploit.
+Nmap compare la réponse reçue à sa base de signatures pour identifier le service.
