@@ -4,5 +4,17 @@
     "vers": "systeme-d-exploitation",
     "type": "prerequis",
     "raison": "Pour définir un système d'exploitation, il faut d'abord connaître le matériel de l'ordinateur qu'il fait fonctionner."
+  },
+  {
+    "de": "materiel-d-un-ordinateur",
+    "vers": "materiel-inutile-sans-logiciel",
+    "type": "prerequis",
+    "raison": "Les pièces et périphériques listés dans la note matériel sont ceux qui ont besoin d'un logiciel pour servir."
+  },
+  {
+    "de": "materiel-inutile-sans-logiciel",
+    "vers": "systeme-d-exploitation",
+    "type": "prerequis",
+    "raison": "Le besoin d'un logiciel pour contrôler le matériel mène à la définition du système d'exploitation."
   }
 ]
