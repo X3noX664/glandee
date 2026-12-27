@@ -51,6 +51,11 @@
         "id": "systemes",
         "nom": "Systèmes",
         "couleur": "#5fae74"
+      },
+      {
+        "id": "fondamentaux-securite",
+        "nom": "Fondamentaux sécurité",
+        "couleur": "#d6955b"
       }
     ]
   }
